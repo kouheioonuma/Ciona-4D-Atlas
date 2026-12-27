@@ -32,3 +32,22 @@
 .model-number.selected{outline:2px solid #ffce72;color:#fff2c9;z-index:3}
 
 .edit-row-button{margin-left:5px}
+
+/* White publication-style lineage figure. Diagram primitives use the same geometry as SVG export. */
+.lineage-style-panel{background:var(--panel-deep);border:1px solid var(--border);border-radius:8px;padding:9px;margin-bottom:8px}
+.lineage-config-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0}
+.lineage-config-row+ .lineage-config-row{border-top:1px solid var(--border);padding-top:9px}
+.lineage-config-row label{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
+.lineage-config-row input[type=number]{width:64px;padding:5px}.lineage-config-row select{max-width:230px;padding:5px}
+.lineage-config-row input[type=color]{width:33px;height:30px;padding:2px;border-radius:4px;border:1px solid var(--border);background:var(--panel)}
+.lineage-scroll{background:white}.lineage-graph{background:white;color:#232c31;font-family:Arial,Helvetica,sans-serif;min-width:100%}
+.lineage-axis{font:12px Arial,Helvetica,sans-serif;color:#253139;z-index:1}
+.lineage-axis-rule,.lineage-axis-tick{position:absolute;background:#20282d;pointer-events:none}
+.lineage-band{position:absolute;opacity:.09;border-radius:5px;pointer-events:none}
+.lineage-line{opacity:1;transform-origin:0 50%;pointer-events:none}.lineage-junction{position:absolute;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+.lineage-label{position:absolute;transform:translateY(-100%);font:500 12px Arial,Helvetica,sans-serif;border:0;background:transparent;color:#232c31;padding:1px 0;white-space:nowrap;z-index:2;cursor:pointer}
+.lineage-label:hover,.lineage-label:focus-visible{color:#007675;text-decoration:underline;outline:1px dotted #007675}
+.lineage-dot{position:absolute;width:18px;height:18px;min-width:18px;padding:0;transform:translate(-50%,-50%);background:transparent;border:0;border-radius:50%;font-size:0;color:transparent;z-index:3;cursor:pointer}
+.lineage-dot:after{content:"";position:absolute;inset:5px;border:1.5px solid var(--point-color,#454b50);background:white;border-radius:50%;opacity:0}
+.lineage-dot.visible-dot:after,.lineage-dot:hover:after,.lineage-dot:focus-visible:after,.lineage-dot.current:after{opacity:1}.lineage-dot.current:after{border:2px solid #126f75;box-shadow:0 0 0 2px #e7be59}
+.lineage-dot:focus-visible{outline:2px dotted #007675}.lineage-dot:disabled,.lineage-label:disabled{pointer-events:none}

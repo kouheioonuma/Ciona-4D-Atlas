@@ -17,3 +17,16 @@ const ob=(frame,track,id,parent=0,name='')=>({frame,track,id,parent,name,channel
 const obs=[ob(0,1,1,0,'A14.501 & <x>'),ob(1,1,2),ob(2,2,3,1),ob(2,3,4,1),ob(4,3,5),ob(2,0,6)];
 const g=Lineage.layout(obs,5,10);assert.equal(g.nodes.length,5);assert.equal(g.edges.filter(x=>x.type==='division').length,2);assert.equal(g.edges.filter(x=>x.type==='gap').length,1);assert.equal(g.unregistered,1);const svg=Lineage.svg(g);assert(svg.includes('&amp;')&&svg.includes('&lt;x&gt;')&&svg.includes('stroke-dasharray'));
 console.log('PASS exact mask add/erase, stroke undo, overlap protection, 3D brush, same/daughter ranking, feature omission, lineage branching and observed gaps');
+
+// Publication-style lineage: branch at first daughter time, orthogonal geometry, independently styled tracks.
+const styled=Lineage.layout(obs,5,10,null,{width:3,colorMode:'uniform',color:'#555555',labelMode:'both',points:true,bands:true,overrides:{'0:1':{width:6,color:'#247532'},'0:2':{width:4,color:'#79a851'}}});
+assert(styled.segments.every(e=>e.x1===e.x2||e.y1===e.y2));
+assert.equal(styled.segments.filter(e=>e.type==='division').length,2);
+assert(styled.segments.filter(e=>e.type==='division').every(e=>e.x1===styled.axes[2].x&&e.x2===styled.axes[2].x));
+assert(styled.segments.some(e=>e.type==='unobserved'&&e.dashed&&e.color==='#247532'&&e.width===6));
+assert(styled.segments.some(e=>e.type==='division'&&e.key==='0:2'&&e.color==='#79a851'&&e.width===4));
+assert(styled.segments.some(e=>e.type==='gap'&&e.key==='0:3'&&e.color==='#555555'&&e.width===3));
+assert.deepEqual(Lineage.descendantKeys(styled,'0:1').sort(),['0:1','0:2','0:3']);
+const styledSVG=Lineage.svg(styled);assert(styledSVG.includes('stroke="#247532" stroke-width="6"')&&styledSVG.includes('stroke="#79a851" stroke-width="4"')&&styledSVG.includes('fill-opacity="0.09"'));
+const unsafe=Lineage.normalizeStyle({width:99,color:'bad',overrides:{'0:1':{color:'<svg>',width:1},'__proto__':{width:2}}});assert.equal(unsafe.width,2.5);assert.equal(unsafe.overrides['0:1'].width,1);assert(!unsafe.overrides['0:1'].color);
+console.log('PASS orthogonal division geometry, per-line style, descendant styling, SVG export and style validation');

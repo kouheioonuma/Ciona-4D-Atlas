@@ -154,7 +154,7 @@ const AtlasMitosis=(()=>{
    f.cell_counts=[...new Set(a.map(o=>o.channel))].map(c=>({channel:c+1,...counts(model,a,f.index,c)}));
    const steps=b?12:1;for(let k=0;k<steps;k++){const t=f.index+k/12;corrected.push({time:t,objects:sample(a,b,k/12,model,t).map(o=>({key:o.key,track:o.track,parent:o.parent,name:o.name,center:o.center,radius:o.radius,color:o.color,axis:o.axis,axial:o.axial,phase:o.phase,phaseSource:o.phaseSource,cell_id:o.cell_id}))})}
   }
-  data.version='0.4.0';data.mitosis_settings=model.cfg;data.divisions=model.events.map(({parent,first,childIds,release,basis,conflict,channel})=>({parent,first_daughter_frame:first,daughters:childIds,two_cell_frame:release,basis,conflict,channel:channel+1}));
+  data.version='0.4.1';data.mitosis_settings=model.cfg;data.divisions=model.events.map(({parent,first,childIds,release,basis,conflict,channel})=>({parent,first_daughter_frame:first,daughters:childIds,two_cell_frame:release,basis,conflict,channel:channel+1}));
   data.phase_warnings=model.warnings;data.phase_corrected=corrected;data.interpolation_notice='Measured meshes, basic sphere interpolation, and phase-dependent ellipsoid proxies are separate. The latter are schematic and do not reconstruct chromosome positions or measure division timing. Cell IDs are user-defined counting conventions.';
   return {data,model};
  }

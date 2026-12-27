@@ -11,7 +11,7 @@ __CSS__
 </head>
 <body>
 <header class="header">
-  <div><h1>Ciona 4D Atlas <span class="version">v0.4</span></h1><p>Confocal stack · 3D segmentation & lineage tracking</p></div>
+  <div><h1>Ciona 4D Atlas <span class="version">v0.4.1</span></h1><p>Confocal stack · 3D segmentation & lineage tracking</p></div>
   <div class="private"><span class="private-dot"></span> Local processing / 画像は端末内のみ</div>
 </header>
 <main class="single-mode" id="main-page">
@@ -187,7 +187,26 @@ __CSS__
       <section class="panel time-only" id="lineage-panel">
         <div class="panel-head"><h2>細胞系譜図</h2><span id="lineage-graph-summary" class="muted"></span></div>
         <div class="toolbar"><label class="check"><input type="checkbox" id="lineage-current-channel" checked> 選択チャンネルのみ</label><button id="lineage-export" class="button small" type="button" disabled>系譜図をSVG保存</button></div>
-        <p class="subtle">登録済みの核番号・親子関係から生成。核をクリックすると該当時点・チャンネル・Z断面を表示し、3Dで選択核を強調します。</p>
+        <div class="lineage-style-panel">
+          <div class="lineage-config-row">
+            <label>全体の線幅 <input id="lineage-width" type="number" min="0.5" max="12" step="0.5" value="2.5"> px</label>
+            <label>全体の色 <select id="lineage-color-mode"><option value="nucleus">核のラベル色</option><option value="uniform">統一色</option></select></label>
+            <input id="lineage-color" type="color" value="#454b50" aria-label="統一色">
+            <label>ラベル <select id="lineage-label-mode"><option value="name">細胞名（未登録は核番号）</option><option value="number">核番号</option><option value="both">核番号＋細胞名</option></select></label>
+            <label class="check"><input id="lineage-points" type="checkbox"> 観察点</label>
+            <label class="check"><input id="lineage-bands" type="checkbox"> 根系譜の背景</label>
+          </div>
+          <div class="lineage-config-row">
+            <label>編集する枝 <select id="lineage-style-target"><option value="">枝を選択</option></select></label>
+            <label>線の色 <input id="lineage-track-color" type="color" value="#454b50"></label>
+            <label>線幅 <input id="lineage-track-width" type="number" min="0.5" max="12" step="0.5" value="2.5"> px</label>
+            <label class="check"><input id="lineage-descendants" type="checkbox"> 子孫にも適用</label>
+            <button id="lineage-style-apply" type="button" class="button small primary">枝の設定を適用</button>
+            <button id="lineage-style-clear" type="button" class="button small">枝の設定を解除</button>
+            <button id="lineage-style-reset" type="button" class="button small">全体を初期化</button>
+          </div>
+        </div>
+        <p class="subtle">横線：同一核の観察区間 ／ 縦線：登録済みの分裂 ／ 破線：未観察区間。分岐は娘核の最初の観察時点に表示します。ラベルまたは観察位置をクリックすると対応する核を表示します。個別設定は全体設定より優先されます。</p>
         <div class="lineage-scroll" id="lineage-scroll"><div id="lineage-graph" class="lineage-graph"></div></div>
       </section>
     </div>

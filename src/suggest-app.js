@@ -50,32 +50,77 @@ function showSuggestions(){
 $('suggest-run').addEventListener('click',showSuggestions);
 $('suggest-intensity').addEventListener('change',resetSuggestions);
 $('sample-type').addEventListener('change',()=>{resetSuggestions();refreshControls();refreshTimeline()});
+/* Independent publication figure style, saved with the editable project. */
+let lineageStyle=AtlasLineage.defaultStyle(),lineageTarget='';
+function setLineageStyle(value){lineageStyle=AtlasLineage.normalizeStyle(value);lineageTarget='';syncStyleFields()}
+function resetLineageStyle(){setLineageStyle(null)}
+function syncStyleFields(){
+ $('lineage-width').value=lineageStyle.width;$('lineage-color-mode').value=lineageStyle.colorMode;$('lineage-color').value=lineageStyle.color;
+ $('lineage-label-mode').value=lineageStyle.labelMode;$('lineage-points').checked=lineageStyle.points;$('lineage-bands').checked=lineageStyle.bands;
+}
+function syncTrackStyleFields(){
+ const row=currentGraph?.lanes.find(x=>x.key===lineageTarget);
+ if(row){$('lineage-track-color').value=row.color;$('lineage-track-width').value=row.width}
+ else{$('lineage-track-color').value=lineageStyle.color;$('lineage-track-width').value=lineageStyle.width}
+}
+function updateStyleOptions(){
+ const sel=$('lineage-style-target');sel.replaceChildren();
+ const none=document.createElement('option');none.value='';none.textContent='枝を選択';sel.append(none);
+ for(const l of currentGraph?.lanes||[]){const opt=document.createElement('option');opt.value=l.key;opt.textContent=l.name;sel.append(opt)}
+ if(!currentGraph?.lanes.some(l=>l.key===lineageTarget))lineageTarget='';
+ sel.value=lineageTarget;syncTrackStyleFields();
+}
 function syncGraphControls(){
- const blocked=busy||playing||batching||!!draft;
- $('lineage-current-channel').disabled=blocked;$('lineage-export').disabled=blocked||!currentGraph?.nodes.length;
+ const blocked=busy||playing||batching||!!draft,have=!!currentGraph?.nodes.length,chosen=!!lineageTarget&&have;
+ $('lineage-current-channel').disabled=blocked;$('lineage-export').disabled=blocked||!have;
+ for(const id of ['lineage-width','lineage-color-mode','lineage-label-mode','lineage-points','lineage-bands','lineage-style-reset','lineage-style-target'])$(id).disabled=blocked||!have;
+ $('lineage-color').disabled=blocked||!have||lineageStyle.colorMode!=='uniform';
+ for(const id of ['lineage-track-color','lineage-track-width','lineage-descendants','lineage-style-apply','lineage-style-clear'])$(id).disabled=blocked||!chosen;
  for(const b of graphButtons)b.disabled=blocked;
 }
+function updateGlobalLineageStyle(){
+ if(busy||playing||batching||draft)return;
+ lineageStyle=AtlasLineage.normalizeStyle({...lineageStyle,width:Number($('lineage-width').value),colorMode:$('lineage-color-mode').value,color:$('lineage-color').value,labelMode:$('lineage-label-mode').value,points:$('lineage-points').checked,bands:$('lineage-bands').checked});
+ syncStyleFields();refreshLineageGraph()
+}
+for(const id of ['lineage-width','lineage-color-mode','lineage-color','lineage-label-mode','lineage-points','lineage-bands'])$(id).addEventListener('change',updateGlobalLineageStyle);
+$('lineage-style-target').addEventListener('change',()=>{lineageTarget=$('lineage-style-target').value;syncTrackStyleFields();syncGraphControls()});
+function editBranchStyle(clear=false){
+ if(!lineageTarget||!currentGraph||busy||playing||batching||draft)return;
+ const width=Number($('lineage-track-width').value),color=$('lineage-track-color').value;
+ if(!clear&&(!Number.isFinite(width)||width<.5||width>12||!/^#[0-9a-f]{6}$/i.test(color))){error('線幅は0.5〜12px、色はカラーピッカーで指定してください。');return}
+ const keys=$('lineage-descendants').checked?AtlasLineage.descendantKeys(currentGraph,lineageTarget):[lineageTarget];
+ for(const k of keys)if(clear)delete lineageStyle.overrides[k];else lineageStyle.overrides[k]={width,color};
+ error('');refreshLineageGraph()
+}
+$('lineage-style-apply').addEventListener('click',()=>editBranchStyle(false));
+$('lineage-style-clear').addEventListener('click',()=>editBranchStyle(true));
+$('lineage-style-reset').addEventListener('click',()=>{if(busy||playing||batching||draft)return;resetLineageStyle();refreshLineageGraph()});
+syncStyleFields();
 async function openLineageNode(n){
  if(busy||playing||batching||draft)return;
  const o=n.o;if(!await goFrame(o.frame,{auto:false}))return;const c=channels[o.channel];
  if(!c?.result?.regions.has(o.id)){error('対応する領域が見つかりません。系譜図を確認してください。');return}
- active=o.channel;ui.channel.value=active;c.visible=true;clearSelection();mode='select';loadSettings();updateAll(false);selectRegion(o.id,true);
+ active=o.channel;ui.channel.value=active;c.visible=true;clearSelection();mode='select';loadSettings();lineageTarget=AtlasLineage.trackKey(o);updateAll(false);selectRegion(o.id,true);
  status('T'+o.frame+' · C'+(o.channel+1)+' · N'+o.track+' を表示しました。');ui.slice.scrollIntoView?.({block:'center',behavior:'smooth'});
 }
 function refreshLineageGraph(){
  const box=$('lineage-graph');box.replaceChildren();graphButtons=[];currentGraph=null;
- if(pageMode!=='timeline'||!dataset){$('lineage-graph-summary').textContent='';syncGraphControls();return}
+ if(pageMode!=='timeline'||!dataset){$('lineage-graph-summary').textContent='';updateStyleOptions();syncGraphControls();return}
  let minutes=10;try{minutes=interval()}catch{}
- const obs=observations(),g=AtlasLineage.layout(obs,frames.length,minutes,$('lineage-current-channel').checked?active:null);currentGraph=g;
+ const obs=observations(),g=AtlasLineage.layout(obs,frames.length,minutes,$('lineage-current-channel').checked?active:null,lineageStyle);currentGraph=g;
  const warning=AtlasTrack.validate(obs).errors.length?' ｜ 矛盾あり：親子登録を確認':'';
  $('lineage-graph-summary').textContent=g.lanes.length+' 系譜・'+g.nodes.length+' 観察点 ｜ 未登録 '+g.unregistered+warning;
- box.style.width=g.width+'px';box.style.height=g.height+'px';
- if(!g.nodes.length||g.nodes.length>3000||g.lanes.length>600){const p=document.createElement('p');p.className='subtle';p.style.padding='12px';p.textContent=!g.nodes.length?'番号を登録すると系譜図が表示されます。':'表示する観察点が多いため描画を省略しました。チャンネルを絞るかSVG保存してください。';box.style.height='90px';box.style.width='100%';box.append(p);syncGraphControls();return}
+ box.style.width=g.width+'px';box.style.height=g.height+'px';updateStyleOptions();
+ if(!g.nodes.length||g.nodes.length>3000||g.lanes.length>600){const p=document.createElement('p');p.className='subtle';p.style.padding='12px';p.style.color='#454b50';p.textContent=!g.nodes.length?'番号を登録すると系譜図が表示されます。':'表示する観察点が多いため描画を省略しました。チャンネルを絞るかSVG保存してください。';box.style.height='90px';box.style.width='100%';box.append(p);syncGraphControls();return}
  const frag=document.createDocumentFragment();
- for(const t of g.axes){const el=document.createElement('span');el.className='lineage-axis';el.style.left=(t.x-50)+'px';el.style.top='9px';el.style.width='100px';el.style.textAlign='center';el.textContent='T'+t.t+' · '+t.minutes+' min';frag.append(el)}
- for(const l of g.lanes){const el=document.createElement('span');el.className='lineage-lane';el.style.left='8px';el.style.top=(l.y-8)+'px';el.style.width='92px';el.textContent=l.name;el.title=l.name;frag.append(el)}
- for(const e of g.edges){const el=document.createElement('div'),dx=e.to.x-e.from.x,dy=e.to.y-e.from.y;el.className='lineage-line '+e.type;el.style.left=e.from.x+'px';el.style.top=e.from.y+'px';el.style.width=Math.hypot(dx,dy)+'px';el.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';frag.append(el)}
- for(const n of g.nodes){const o=n.o,b=document.createElement('button');b.type='button';b.className='lineage-node'+(o.frame===timeIndex?' active-time':'')+(o.frame===timeIndex&&o.channel===active&&o.id===selected?' current':'');b.style.left=n.x+'px';b.style.top=n.y+'px';b.style.borderColor=AtlasTrack.hex(o.color);b.textContent='N'+o.track+(o.name?' '+o.name:'');b.title='T'+o.frame+' · C'+(o.channel+1)+' · R'+o.id+' · '+b.textContent;b.setAttribute('aria-label',b.title);b.setAttribute('data-observation',n.key);b.addEventListener('click',()=>openLineageNode(n));graphButtons.push(b);frag.append(b)}
+ if(g.style.bands)for(const b of g.bands){const el=document.createElement('div');el.className='lineage-band';el.style.left='12px';el.style.top=b.y+'px';el.style.width=(g.width-24)+'px';el.style.height=b.h+'px';el.style.background=b.color;frag.append(el)}
+ if(g.axes.length){const a=document.createElement('div');a.className='lineage-axis-rule';a.style.left=(g.axes[0].x-9)+'px';a.style.top='38px';a.style.width=(g.axes.at(-1).x-g.axes[0].x+24)+'px';a.style.height='1.5px';frag.append(a)}
+ for(const t of g.axes){const el=document.createElement('span'),tick=document.createElement('div');el.className='lineage-axis';el.style.left=(t.x-50)+'px';el.style.top='12px';el.style.width='100px';el.style.textAlign='center';el.textContent=t.minutes+' min';tick.className='lineage-axis-tick';tick.style.left=(t.x-.75)+'px';tick.style.top='33px';tick.style.height='6px';tick.style.width='1.5px';frag.append(el,tick)}
+ for(const e of g.segments){const el=document.createElement('div'),dx=e.x2-e.x1,dy=e.y2-e.y1;el.className='lineage-line '+e.type;el.style.left=e.x1+'px';el.style.top=(e.y1-e.width/2)+'px';el.style.height=e.width+'px';el.style.width=Math.hypot(dx,dy)+'px';el.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';el.style.background=e.dashed?'repeating-linear-gradient(90deg, '+e.color+' 0 6px, transparent 6px 10px)':e.color;el.style.borderRadius=e.dashed?'0':'1px';frag.append(el)}
+ for(const j of g.junctions){const el=document.createElement('div'),d=Math.max(3,j.width);el.className='lineage-junction';el.style.left=j.x+'px';el.style.top=j.y+'px';el.style.width=d+'px';el.style.height=d+'px';el.style.background=j.color;frag.append(el)}
+ for(const l of g.labels){const b=document.createElement('button');b.type='button';b.className='lineage-label';b.style.left=l.x+'px';b.style.top=(l.y+2)+'px';b.textContent=l.text;b.title='T'+l.node.o.frame+' · '+l.full;b.setAttribute('aria-label',b.title);b.addEventListener('click',()=>openLineageNode(l.node));graphButtons.push(b);frag.append(b)}
+ for(const n of g.nodes){const o=n.o,b=document.createElement('button');b.type='button';b.className='lineage-dot'+(g.style.points?' visible-dot':'')+(o.frame===timeIndex&&o.channel===active&&o.id===selected?' current':'');b.style.left=n.x+'px';b.style.top=n.y+'px';b.style.setProperty?b.style.setProperty('--point-color',n.color):b.style['--point-color']=n.color;b.textContent='N'+o.track+(o.name?' '+o.name:'');b.title='T'+o.frame+' · C'+(o.channel+1)+' · R'+o.id+' · '+b.textContent;b.setAttribute('aria-label',b.title);b.setAttribute('data-observation',n.key);b.addEventListener('click',()=>openLineageNode(n));graphButtons.push(b);frag.append(b)}
  box.append(frag);syncGraphControls();
 }
 $('lineage-current-channel').addEventListener('change',refreshLineageGraph);

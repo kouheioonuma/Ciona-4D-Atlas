@@ -13,7 +13,7 @@ class WorkerMock {
  postMessage(msg){const w=this;setImmediate(()=>{if(w.terminated)return;try{const Core=require('../src/core.js'),t=msg;let out;if(t.action==='segment')out=Core.segment(t.input,t.W,t.H,t.D,t.spacing,t.cfg);else if(t.action==='split')out={regions:Core.split(t.vox,t.a,t.b,t.W,t.H,t.spacing).map(v=>Core.makeRegion(v,t.W,t.H,t.D,t.spacing))};else if(t.action==='mask'){out={regions:[Core.makeRegion(t.vox,t.W,t.H,t.D,t.spacing)]}}else if(t.action==='merge'){const v=new Uint32Array(t.voxA.length+t.voxB.length);v.set(t.voxA);v.set(t.voxB,t.voxA.length);out={regions:[Core.makeRegion(v,t.W,t.H,t.D,t.spacing)]}}w.onmessage?.({data:{result:out}})}catch(e){w.onmessage?.({data:{error:e.message}})}})}
  terminate(){this.terminated=true}
 }
-let queue=[],savedBlob,projectBlob;const mockURL={createObjectURL(blob){if(blob.type==='application/zip')savedBlob=blob;if(blob.type==='application/json')projectBlob=blob;return URL.createObjectURL(blob)},revokeObjectURL:u=>URL.revokeObjectURL(u)};
+let queue=[],savedBlob,projectBlob,svgBlob;const mockURL={createObjectURL(blob){if(blob.type==='application/zip')savedBlob=blob;if(blob.type==='application/json')projectBlob=blob;if(blob.type==='image/svg+xml')svgBlob=blob;return URL.createObjectURL(blob)},revokeObjectURL:u=>URL.revokeObjectURL(u)};
 const sandbox={console,document:doc,window:{devicePixelRatio:1,addEventListener(){}},devicePixelRatio:1,TextDecoder,TextEncoder,Blob,Response,DecompressionStream,URL:mockURL,performance,Uint8Array,Uint8ClampedArray,Uint16Array,Uint32Array,Int32Array,Int16Array,Float32Array,Float64Array,ArrayBuffer,DataView,Map,Set,Math,Array,Worker:WorkerMock,ResizeObserver:class{observe(){}},requestAnimationFrame:f=>queue.push(f),setTimeout:(f,ms)=>setTimeout(f,Math.min(ms,100)),setInterval,clearInterval,Intl,confirm:()=>true};
 vm.createContext(sandbox);
 for(const f of ['tiff.js','core.js','renderer.js','export.js','track.js','mitosis.js','project.js','edit.js','suggest.js','lineage.js','app.js'])vm.runInContext(fs.readFileSync(folder+'src/'+f,'utf8').replace('__EDIT_APP__',fs.readFileSync(folder+'src/edit-app.js','utf8')).replace('__SUGGEST_APP__',fs.readFileSync(folder+'src/suggest-app.js','utf8')).replace('__TIMELINE_CODE__',fs.readFileSync(folder+'src/timeline-app.js','utf8')),sandbox,{filename:f});
@@ -125,6 +125,24 @@ function clickSlice(x,y){trigger('slice','pointerdown',{pointerId:1,clientX:x,cl
  const target=plot.children.find(x=>x.tag==='button'&&x.title.startsWith('T0 · C1')&&x.textContent.startsWith('N1'));assert(target);target.click();await wait(()=>ids.filename.textContent==='Synthetic_T00'&&String(ids['nucleus-id'].value)==='1');
  const t2=ids['lineage-graph'].children[0].children.find(x=>x.tag==='button'&&x.title.startsWith('T2 · C1')&&x.textContent.startsWith('N4'));assert(t2);t2.click();await wait(()=>ids.filename.textContent==='Synthetic_T02'&&String(ids['nucleus-id'].value)==='4');
  console.log('PASS lineage branch rendering and cross-time click navigation');
+ // Independently adjust overall style and a branch, with optional propagation to descendants.
+ setValue('lineage-color-mode','uniform','change');setValue('lineage-color','#555555','change');setValue('lineage-width',3,'change');
+ setValue('lineage-style-target','0:1','change');setValue('lineage-track-color','#237b46');setValue('lineage-track-width',5);ids['lineage-descendants'].checked=true;trigger('lineage-style-apply');
+ ids['lineage-points'].checked=true;trigger('lineage-points','change');ids['lineage-bands'].checked=true;trigger('lineage-bands','change');
+ trigger('lineage-export');assert(svgBlob);const svgText=await svgBlob.text();assert(svgText.includes('stroke="#237b46" stroke-width="5"'));assert(svgText.includes('stroke="#555555" stroke-width="3"'));assert(svgText.includes('fill-opacity="0.09"'));
+ trigger('project-save');const styledProject=await projectBlob.text(),savedStyle=JSON.parse(styledProject).lineage_style;
+ assert(savedStyle.points&&savedStyle.bands&&savedStyle.overrides['0:1'].width===5&&savedStyle.overrides['0:4'].color==='#237b46'&&savedStyle.overrides['0:5'].color==='#237b46');
+ trigger('lineage-style-reset');assert.equal(ids['lineage-width'].value,2.5);
+ ids['project-load'].files=[{text:async()=>styledProject}];trigger('project-load','change');await wait(()=>!ids['project-load'].disabled&&ids.filename.textContent==='Synthetic_T00');
+ assert.equal(ids['lineage-width'].value,3);assert(ids['lineage-points'].checked&&ids['lineage-bands'].checked);
+ trigger('lineage-export');assert((await svgBlob.text()).includes('stroke="#237b46" stroke-width="5"'));
+ trigger('series-export');const lineageZip=zipEntries(new Uint8Array(await savedBlob.arrayBuffer()));assert(new TextDecoder().decode(lineageZip.get('lineage.svg')).includes('stroke="#237b46" stroke-width="5"'));
+ if(process.env.ATLAS_LINEAGE_EXPORT)fs.writeFileSync(process.env.ATLAS_LINEAGE_EXPORT,svgText);
+ setValue('time-select',2,'change');await wait(()=>ids.filename.textContent==='Synthetic_T02');at(20,26,9);assert.equal(String(ids['nucleus-id'].value),'4');
+ // Reset individual branch override only, then restore previous style via project.
+ setValue('lineage-style-target','0:1','change');ids['lineage-descendants'].checked=true;trigger('lineage-style-clear');trigger('lineage-export');assert(!(await svgBlob.text()).includes('stroke="#237b46" stroke-width="5"'));
+ console.log('PASS overall and inherited branch styles, project preservation, SVG and timeline-ZIP exports');
+ 
  
  // Timeline deletion must affect only the current frame/channel and undo must restore the lineage annotation.
  const timelineBefore=count(),cellBefore=ids['cell-count'].textContent;
