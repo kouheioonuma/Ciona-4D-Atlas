@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),T=require('../src/track.js'),Core=require('../src/core.js');
+const o=(frame,id,track,parent=0,x=0)=>({frame,channel:0,id,track,parent,center:[x,2,3],radius:2,color:[.9,.2,.4],voxel:[x,-2,3],calibrated:true,name:'',n:10,volume:10});
+const a=[o(0,1,1,0,1),o(0,2,2,0,2)],b=[o(1,1,1,0,5),o(1,2,3,2,3),o(1,3,4,2,7)],c=[o(2,1,1,0,6),o(2,2,3,0,4),o(2,3,4,0,8)];
+assert.equal(T.validate([...a,...b,...c]).errors.length,0);
+assert.equal(T.validate([...a,...b,...c]).incomplete.length,0);
+assert.equal(T.validate([...a,b[0],b[1]]).incomplete.length,1);
+assert(T.validate([...a,...b,o(1,4,2)]).errors.some(e=>e.includes('分裂後')));
+assert(T.validate([...a,...b,o(1,4,5,2)]).errors.some(e=>e.includes('3個以上')));
+assert(T.validate([...a,...b,o(1,4,1)]).errors.some(e=>e.includes('重複')));
+assert.throws(()=>T.checkAssign([...a,...b],b[1],1,0),/重複/);
+const half=T.sample(a,b,.5);assert.equal(half.find(o=>o.track===1).center[0],3);assert.equal(half.length,3);assert(half.every(o=>o.radius>0));assert.equal(half.find(o=>o.track===3).parent,2);
+assert.equal(T.sample(a,b,0).length,2);assert.equal(T.sample(a,b,1).length,3);
+assert.equal(T.hex(T.rgb('#ab1234')),'#ab1234');
+const sp=T.sphere([1,2,3],2);assert(sp.v.every(Number.isFinite));assert(sp.f.every(x=>x<sp.v.length/3));
+console.log('PASS track validation, duplicate ID prevention, division, movement interpolation, color, sphere geometry.');

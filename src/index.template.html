@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Confocal Z-stackのローカル3D再構築と細胞領域編集。">
+<title>Ciona 4D Atlas</title>
+<style>
+__CSS__
+</style>
+</head>
+<body>
+<header class="header">
+  <div><h1>Ciona 4D Atlas <span class="version">v0.3.1</span></h1><p>Confocal stack · 3D segmentation & lineage tracking</p></div>
+  <div class="private"><span class="private-dot"></span> Local processing / 画像は端末内のみ</div>
+</header>
+<main class="single-mode" id="main-page">
+  <nav class="mode-tabs" aria-label="作業モード">
+    <button type="button" class="mode-tab active" id="tab-single" aria-pressed="true">単一時点 · 3Dモデル</button>
+    <button type="button" class="mode-tab" id="tab-timeline" aria-pressed="false">時系列 · 3Dアニメーション</button>
+  </nav>
+  <section class="load-panel">
+    <div id="dropzone" class="dropzone">
+      <div class="drop-icon" aria-hidden="true">＋</div>
+      <div><strong id="drop-title">Confocal TIFFをここにドロップ</strong><p>ImageJ / Fiji hyperstack・標準TIFF・対応する単一シリーズOME-TIFF</p></div>
+      <label class="button primary">ファイルを選択<input id="file" type="file" accept=".tif,.tiff" hidden></label>
+      <button id="demo" class="button single-only" type="button">単一時点デモ</button>
+      <button id="time-demo" class="button time-only" type="button">時系列デモ</button>
+      <button id="mitosis-demo" class="button time-only" type="button">5期の分裂デモ</button>
+    </div>
+    <div class="file-info"><span id="filename">画像未読み込み</span><span id="dimensions"></span><span id="format"></span><span id="load-note"></span></div>
+    <div id="manual-layout" class="manual-layout" hidden><label>チャンネル数 <input id="manual-c" type="number" value="1" min="1" max="64"></label><label>TIFFページ順 <select id="manual-order"><option value="CZ">Cが先に変化</option><option value="ZC">Zが先に変化</option></select></label><button id="apply-layout" type="button" class="button">C/Zを再設定</button><span class="subtle">メタデータのないTIFFのみ</span></div>
+  </section>
+  <section class="panel timeline-panel time-only" id="timeline-panel">
+    <div class="panel-head"><h2>時間軸・核の追跡</h2><span id="time-summary" class="muted">TIFFを複数選択するとファイル名順に読み込みます</span></div>
+    <div class="time-toolbar">
+      <label class="button small">時点を末尾に追加<input id="add-files" type="file" accept=".tif,.tiff" multiple hidden disabled></label>
+      <label>撮影間隔 <input id="time-interval" type="number" min=".01" max="100000" step="any" value="10"> 分</label>
+      <label>時点 <select id="time-select" disabled><option>未読込</option></select></label>
+      <button id="time-prev" class="button small" disabled>◀</button>
+      <input type="range" id="time-slider" min="0" max="0" value="0" step="1" disabled>
+      <button id="time-next" class="button small" disabled>▶</button>
+      <strong id="time-label">0 分</strong>
+    </div>
+    <div class="time-toolbar">
+      <button id="time-play" class="button primary small" disabled>▶ 再生</button>
+      <label>再生速度 <select id="time-speed"><option value="2000">0.5×</option><option value="1000" selected>1×</option><option value="500">2×</option><option value="250">4×</option></select></label>
+      <label>表示 <select id="time-mode"><option value="measured">実測3D形状（時点切替）</option><option value="smooth">模式球（移動・分裂を補間）</option></select></label>
+      <label class="check"><input type="checkbox" id="time-aligned"> 各時点の座標系・向きを揃えた</label>
+      <button id="batch-segment" class="button small" disabled>未解析時点を一括解析</button>
+      <button id="series-export" class="button small" disabled>時系列・Blender用ZIP</button>
+    </div>
+    <div class="mitosis-controls">
+      <div class="time-toolbar">
+        <label class="check"><input type="checkbox" id="phase-correct"> 分裂期に応じた形状補正（模式）</label>
+        <label>2細胞と数える時点
+          <select id="cell-rule" value="interphase">
+            <option value="observed">娘核2個の登録時点</option>
+            <option value="anaphase">後期以降</option>
+            <option value="telophase">終期以降</option>
+            <option value="interphase" selected>次の間期（終期まで1細胞）</option>
+          </select>
+        </label>
+        <button id="phase-auto" type="button" class="button small" disabled>分裂期の自動候補を登録</button>
+        <label class="check"><input type="checkbox" id="show-cell-id" checked> 細胞IDを併記</label>
+      </div>
+      <div class="time-toolbar">
+        <label>個別に定義する分裂 <select id="division-select" disabled><option value="">選択</option></select></label>
+        <label>2細胞と数え始める時点 T <input id="division-at" type="number" min="0" max="59" step="1" placeholder="時点番号" disabled></label>
+        <button id="division-set" class="button small" disabled>個別指定</button><button id="division-clear" class="button small" disabled>全体ルールに戻す</button>
+      </div>
+      <div class="mitosis-summary"><strong id="cell-count">解析チャンネルの細胞数：—</strong><span id="phase-warning" class="subtle"></span></div>
+      <div id="division-info" class="subtle">核数とは別に、登録した親子と分裂期に基づく細胞数を集計します。</div>
+    </div>
+    <div id="time-note" class="subtle">時点ごとに解析してください。補間は未観察の時間を模式表示するもので、分裂時刻の実測ではありません。</div>
+  </section>
+  <div id="progress-wrap" class="progress-wrap" hidden><div><span id="progress-label" role="status"></span><button id="cancel-task" class="button small" type="button" hidden>中止</button></div><progress id="progress" max="1" value="0"></progress></div>
+  <div id="error" role="alert" class="error" hidden></div>
+  <div class="workspace" id="workspace">
+    <aside class="sidebar panel">
+      <section>
+        <h2>画像・校正</h2>
+        <label class="label">解析チャンネル <select id="channel" disabled><option value="0">C1</option></select></label>
+        <div class="triple fields">
+          <label> X (µm/px)<input type="number" id="sx" min=".0001" max="1000" step="any" placeholder="未設定" disabled></label>
+          <label> Y (µm/px)<input type="number" id="sy" min=".0001" max="1000" step="any" placeholder="未設定" disabled></label>
+          <label> Z (µm)<input type="number" id="sz" min=".0001" max="1000" step="any" placeholder="未設定" disabled></label>
+        </div>
+        <label class="check"><input id="cal-confirm" type="checkbox" disabled> 上記の校正値を確認した</label>
+        <button id="apply-cal" class="button" type="button" disabled>校正を適用</button>
+        <button id="cal-all" class="button small time-only" disabled>同じ校正を全時点に適用</button>
+        <p id="cal-note" class="subtle">数値未確認の体積は定量値として出力しません。</p>
+      </section>
+      <section>
+        <h2>領域分割</h2>
+        <label class="label">閾値 <span class="hint">低いほど高感度</span><div class="rangefield"><input id="threshold" type="range" min="0" max="4095" step="1" value="100" disabled><input id="threshold-num" type="number" min="0" step="any" value="100" disabled></div></label>
+        <div class="two fields">
+          <label>XY平滑化 (σ px)<input id="sigma-xy" type="number" value="1.7" min="0" max="8" step=".1" disabled></label>
+          <label>Z平滑化 (σ slice)<input id="sigma-z" type="number" value=".7" min="0" max="4" step=".1" disabled></label>
+        </div>
+        <label class="label">最小領域 (voxel)<input id="minvox" type="number" min="1" max="1000000" step="1" value="100" disabled></label>
+        <label class="label">自動分離<select id="auto-split" disabled><option value="0">なし</option><option value="1">標準</option><option value="2">強い</option></select></label>
+        <label class="label">マーカー最小間隔（校正単位）<input id="seedgap" type="number" min=".05" max="10000" step=".1" value="2.1" disabled></label>
+        <button id="segment" type="button" class="button primary wide" disabled>このチャンネルを解析</button>
+        <p id="segment-note" class="subtle">閾値と連結成分に基づく分割。学習済みAIモデルは使用しません。</p>
+      </section>
+      <section>
+        <h2>書き出し</h2>
+        <label class="check"><input type="checkbox" id="export-flip" disabled> 表示中のZ反転をOBJにも適用</label>
+        <button type="button" id="export" class="button wide" disabled>解析結果をZIPで保存</button>
+        <p class="subtle">OBJ + MTL（Blender）・CSV・ラベルTIFF・解析条件</p>
+        <button id="project-save" class="button small" disabled>編集プロジェクト保存</button>
+        <label class="button small">編集プロジェクト復元<input id="project-load" type="file" accept=".json" hidden disabled></label>
+      </section>
+    </aside>
+    <div class="edit-area">
+      <div class="views">
+        <section class="panel image-panel">
+          <div class="panel-head"><h2>Z断面・領域編集</h2><span id="slice-meta" class="muted">—</span></div>
+          <div class="toolbar">
+            <label class="check"><input id="overlay" type="checkbox" checked disabled> 領域表示</label>
+            <label class="inline">輝度 <input id="brightness" type="range" min=".2" max="4" step=".05" value="1" disabled></label>
+            <button type="button" class="small button" id="fit-slice" disabled>全体</button>
+          </div>
+          <div class="canvasbox slice-canvasbox">
+            <canvas id="slice" aria-label="Confocal Z断面。クリックして領域または分割マーカーを指定"></canvas>
+            <div id="slice-empty" class="placeholder">画像をドラッグ＆ドロップ</div>
+            <div id="scale2" class="scalebar" hidden><span></span><i></i></div>
+          </div>
+          <div class="toolbar z-controls"><button class="button small" type="button" id="zminus" disabled>−</button><label for="zslider">Z</label><input id="zslider" type="range" min="0" max="0" value="0" step="1" disabled><span id="ztext">—</span><button class="button small" type="button" id="zplus" disabled>＋</button></div>
+          <div class="toolbar"><label class="inline">拡大 <input id="slicezoom" type="range" min="1" max="8" value="1" step=".1" disabled></label><span id="slicezoomvalue">1.0×</span><span class="subtle">ドラッグで移動</span></div>
+          <div class="edit-controls">
+            <div class="mode-group" role="group" aria-label="編集モード">
+              <button id="mode-select" class="button active" type="button" disabled>選択</button>
+              <button id="mode-split" class="button" type="button" disabled>2点分割</button>
+              <button id="mode-merge" class="button" type="button" disabled>2領域結合</button>
+            </div>
+            <button class="button small" id="cancel-seed" type="button" disabled>指定取消</button>
+            <button class="button small" id="undo" type="button" disabled>元に戻す</button>
+          </div>
+          <div id="edit-status" class="edit-status" aria-live="polite">画像を読み込んで解析すると編集できます。</div>
+        </section>
+        <section class="panel model-panel">
+          <div class="panel-head"><h2>3Dモデル</h2><span id="model-count" class="muted">—</span></div>
+          <div class="toolbar"><label class="check"><input id="flipz" type="checkbox" checked> 手前・奥を反転（Z）</label><label class="check"><input id="show-numbers" type="checkbox" checked> 核番号</label><button type="button" id="reset3d" class="button small">向きを戻す</button></div>
+          <div class="canvasbox model-canvasbox"><canvas id="model" aria-label="3D領域モデル。ドラッグで回転"></canvas><div id="model-labels" class="model-labels"></div><div id="model-empty" class="placeholder">解析後に3Dモデルを表示</div><div id="scale3" class="scalebar" hidden><span></span><i></i></div></div>
+          <div class="toolbar"><label class="inline">拡大 <input id="zoom3d" type="range" min=".3" max="8" step=".05" value="1"></label><span id="zoom3dvalue">1.0×</span><button type="button" class="button small" id="fit3d">表示に合わせる</button></div>
+          <div id="channel-visibility" class="channel-vis"></div>
+          <div id="model-note" class="subtle">回転：ドラッグ／拡大：スクロール・ピンチ</div>
+        </section>
+      </div>
+      <section class="panel region-panel">
+        <div class="panel-head"><h2>検出領域</h2><span id="region-count" class="muted">0</span></div>
+        <div class="inspector"><span id="selected-name">領域未選択</span><label>細胞名 <input id="cell-name" placeholder="例：A14.501" disabled></label><button id="rename" class="button small" type="button" disabled>登録</button><button id="delete" class="button small danger" type="button" disabled>領域削除</button><button id="undo-region" class="button small" type="button" disabled>元に戻す</button></div>
+        <p class="subtle delete-hint">不要な領域は一覧の「削除」または選択後の「領域削除」で除外します。元画像は変更されません。</p>
+        <div class="lineage-editor">
+          <div class="lineage-row"><label>核番号 N<input type="number" id="nucleus-id" min="1" max="999999999" step="1" placeholder="例：1" disabled></label><button id="track-assign" class="button small" disabled>番号登録</button><button id="track-new" class="button small" disabled>新規番号</button><button id="track-clear" class="button small" disabled>番号解除</button><button id="track-all" class="button small" disabled>未登録に連番</button>
+          <label>ラベル色 <input id="region-color" type="color" value="#ff7777" disabled></label><button id="color-apply" class="button small" disabled>色を適用</button></div>
+          <div class="lineage-row time-only"><label>前時点の核 <select id="track-previous" disabled><option value="">前時点の番号付き核を選択</option></select></label><button id="track-same" class="button small" disabled>同じ核（移動）</button><button id="track-daughter" class="button small" disabled>娘核（分裂）</button></div>
+          <div class="lineage-row time-only">
+            <label>選択核の分裂期 <select id="phase-select" value="unknown" disabled><option value="unknown">未設定・判定不能</option><option value="interphase">間期</option><option value="prophase">前期</option><option value="metaphase">中期</option><option value="anaphase">後期</option><option value="telophase">終期</option></select></label>
+            <button id="phase-apply" class="button small" disabled>手動設定</button><label class="check"><input type="checkbox" id="phase-pair" checked> 同時点の姉妹核も設定</label><span id="phase-source" class="subtle"></span>
+          </div>
+          <p id="track-info" class="subtle">最初の時点で核に番号を付け、次の時点で同じ核または娘核として登録します。分裂の娘核は2個それぞれ登録します。</p>
+          <div id="lineage-status" class="subtle time-only"></div>
+        </div>
+        <div id="region-info" class="subtle" role="status" aria-live="polite">一覧または断面で領域を選択。</div>
+        <div class="table-scroll"><table><thead><tr><th>領域ID</th><th>核番号</th><th class="time-only">親核</th><th class="time-only">分裂期</th><th class="time-only">細胞ID（定義）</th><th>細胞名</th><th>XYZ（voxel）</th><th>体積 (voxel)</th><th>体積 (µm³)</th><th>端</th><th>編集</th></tr></thead><tbody id="region-rows"><tr><td colspan="11">まだ領域がありません</td></tr></tbody></table></div>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>試験版・研究用途。蛍光領域は細胞境界と一致するとは限りません。測定値はラベルボクセル、3D形状は平滑化した表示用表面に基づきます。</footer>
+<script>
+__TIFF__
+__CORE__
+__RENDERER__
+__EXPORT__
+__TRACK__
+__MITOSIS__
+__PROJECT__
+</script>
+<script type="text/plain" id="worker-code">
+__CORE__
+__WORKER__
+</script>
+<script type="text/plain" id="blender-code">
+__BLENDER__
+</script>
+<script>
+__APP__
+</script>
+</body>
+</html>
