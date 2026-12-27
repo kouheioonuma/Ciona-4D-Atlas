@@ -16,8 +16,8 @@ class AtlasRenderer {
  }
  static normals(v,f){const n=new Float32Array(v.length);for(let i=0;i<f.length;i+=3){const a=f[i]*3,b=f[i+1]*3,c=f[i+2]*3,x=v[b]-v[a],y=v[b+1]-v[a+1],z=v[b+2]-v[a+2],u=v[c]-v[a],w=v[c+1]-v[a+1],t=v[c+2]-v[a+2],nx=y*t-z*w,ny=z*u-x*t,nz=x*w-y*u;for(const p of [a,b,c]){n[p]+=nx;n[p+1]+=ny;n[p+2]+=nz}}for(let i=0;i<n.length;i+=3){const l=Math.hypot(n[i],n[i+1],n[i+2])||1;n[i]/=l;n[i+1]/=l;n[i+2]/=l}return n}
  dispose(){if(this.program)for(const m of this.models){if(m.pb)this.gl.deleteBuffer(m.pb);if(m.nb)this.gl.deleteBuffer(m.nb);if(m.ib)this.gl.deleteBuffer(m.ib)}this.models=[]}
- setModels(regions,fit=false){this.dispose();const gl=this.gl;let skipped=0;for(const r of regions){const v=r.mesh.v,f=r.mesh.f,n=AtlasRenderer.normals(v,f),m={v,f,n,col:r.color};if(this.program){let idx=f;if(!this.u32){if(v.length/3>=65536){ // Compact per-triangle chunks for legacy WebGL.
-       for(let k=0;k<f.length;k+=3*18000){const end=Math.min(f.length,k+3*18000),p=new Float32Array((end-k)*3),nn=new Float32Array(p.length),arr=new Uint16Array(end-k);for(let i=k;i<end;i++){const q=f[i]*3,j=(i-k)*3;p.set(v.subarray(q,q+3),j);nn.set(n.subarray(q,q+3),j);arr[i-k]=i-k}this.upload({v:p,f:arr,n:nn,col:r.color});}continue}
+ setModels(regions,fit=false){this.dispose();const gl=this.gl;let skipped=0;for(const r of regions){const v=r.mesh.v,f=r.mesh.f,n=AtlasRenderer.normals(v,f),m={v,f,n,col:r.color,region:r};if(this.program){let idx=f;if(!this.u32){if(v.length/3>=65536){ // Compact per-triangle chunks for legacy WebGL.
+       for(let k=0;k<f.length;k+=3*18000){const end=Math.min(f.length,k+3*18000),p=new Float32Array((end-k)*3),nn=new Float32Array(p.length),arr=new Uint16Array(end-k);for(let i=k;i<end;i++){const q=f[i]*3,j=(i-k)*3;p.set(v.subarray(q,q+3),j);nn.set(n.subarray(q,q+3),j);arr[i-k]=i-k}this.upload({v:p,f:arr,n:nn,col:r.color,region:r});}continue}
      idx=Uint16Array.from(f)}m.f=idx;this.upload(m);
    }else{this.models.push(m)}
   }if(fit)this.fit();else this.schedule();return skipped;

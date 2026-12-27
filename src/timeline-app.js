@@ -5,17 +5,17 @@ function saveFrame(){
 }
 function observations(){saveFrame();return AtlasTrack.collect(frames)}
 function refreshTimeControls(){
- for(const id of ['tab-single','tab-timeline'])$(id).disabled=busy||batching||playing;
- const have=!!dataset&&timeIndex>=0,blocked=busy||batching,multi=frames.length>1;
+ for(const id of ['tab-single','tab-timeline'])$(id).disabled=busy||batching||playing||!!draft;
+ const have=!!dataset&&timeIndex>=0,blocked=busy||batching||!!draft,multi=frames.length>1;
  for(const id of ['time-select','time-slider'])$(id).disabled=!have||blocked||playing||!multi;
  $('time-prev').disabled=!have||blocked||playing||timeIndex<=0;$('time-next').disabled=!have||blocked||playing||timeIndex>=frames.length-1;
  for(const id of ['add-files','batch-segment','series-export'])$(id).disabled=!have||blocked||playing||(id!=='add-files'&&!multi);
  $('cal-all').disabled=!have||blocked||playing||!multi||!calibrated;
  $('project-save').disabled=!have||blocked||playing||frames.some(f=>!f.dataset);$('project-load').disabled=!have||blocked||playing;
  $('time-play').disabled=!have||blocked||!multi;$('time-play').textContent=playing?'■ 停止':'▶ 再生';
- for(const id of ['time-interval','time-speed','time-mode','time-aligned','cell-rule','phase-auto'])$(id).disabled=blocked||playing;
+ for(const id of ['sample-type','time-interval','time-speed','time-mode','time-aligned','cell-rule','phase-auto'])$(id).disabled=blocked||playing;
  $('phase-auto').disabled=blocked||playing||!have||!multi; $('phase-correct').disabled=blocked||playing&&$('time-mode').value==='measured';
- refreshMitosisButtons();
+ refreshMitosisButtons();syncGraphControls();
 }
 function interval(){const n=Number($('time-interval').value);if(!Number.isFinite(n)||n<=0||n>100000)throw Error('撮影間隔は正の数（分）で入力してください。');return n}
 function updateTimeText(p){let n=10;try{n=interval()}catch{}$('time-label').textContent=Number((p*n).toFixed(2))+' 分';$('time-slider').value=Math.floor(p+1e-6);$('time-select').value=Math.floor(p+1e-6)}
@@ -24,8 +24,8 @@ function refreshTimeline(){
  for(let i=0;i<frames.length;i++){const f=frames[i],o=document.createElement('option');o.value=i;o.textContent='T'+i+' · '+(f.dataset?f.channels.some(c=>c.result)?'✓ ':'○ ':'未読込 ')+f.name;sel.append(o)}
  $('time-slider').max=Math.max(0,frames.length-1);updateTimeText(Math.max(0,timeIndex));
  $('time-summary').textContent=frames.length?frames.length+' 時点 • '+frames.filter(f=>f.channels?.some(c=>c.result)).length+' 解析済み':'TIFFを複数選択するとファイル名順に読み込みます';
- if(!playing)$('time-note').textContent='時点別の編集結果を保持します。再生前に全時点を解析し、撮影座標系を確認してください。補間は模式表示です。';
- refreshLineageStatus();refreshMitosisUI();
+ if(!playing)$('time-note').textContent='時点別の編集結果を保持します。再生前に全時点を解析し、撮影座標系を確認してください。補間は模式表示です。'+(sampleType()==='fixed'?' 固定・別個体の対応は系譜の仮説であり、個々の核の実測移動ではありません。':sampleType()==='unknown'?' 試料の関係を選択してください。':'');
+ refreshLineageStatus();refreshMitosisUI();refreshLineageGraph();
 }
 function restoreFrame(f,fit=false){
  dataset=f.dataset;channels=f.channels;active=Math.min(f.active||0,channels.length-1);spacing=f.spacing.slice();calibrated=f.calibrated;z=Math.max(0,Math.min(D()-1,f.z??Math.floor(D()/2)));clearSelection();mode='select';pan=[0,0];sliceZoom=1;
@@ -41,18 +41,18 @@ async function readStack(file){let b=await file.arrayBuffer();return Tiff.read(b
 function loadedBytes(omit=-1){let n=0;for(let i=0;i<frames.length;i++)if(i!==omit)for(const c of frames[i].channels||[])n+=c.raw.byteLength;return n}
 function checkMemory(t,omit=-1){if(loadedBytes(omit)+t.channels.reduce((s,c)=>s+c.byteLength,0)>650*1024*1024)throw Error('読み込み済み画像の合計が650 MiBを超えます。ROIを小さくして別シリーズを作成してください。')}
 async function openSeries(files,append=false){
- if(busy||playing||batching)return;const ff=fileList(files);if(!ff.length){error('TIFFファイルを選択してください。');return}
+ if(busy||playing||batching||draft)return;const ff=fileList(files);if(!ff.length){error('TIFFファイルを選択してください。');return}
  if(pageMode==='single'&&ff.length>1){error('複数時点のTIFFは「時系列 · 3Dアニメーション」タブで開いてください。');return}
  if(ff.length+(append?frames.length:0)>60){error('1シリーズは最大60時点です。');return}
  if(append&&dataset){saveFrame();const start=frames.length;frames.push(...ff.map(file=>({name:file.name,file})));refreshTimeline();await goFrame(start);return}
  if(dataset&&(hasEdits()||frames.length>1)&&!confirm('現在の時系列・編集を破棄して新しいシリーズを開きますか？'))return;
  error('');toggleBusy(true);progress(0,'最初のTIFFを読み込んでいます');
- try{const t=await readStack(ff[0]);resetMitosis();sharedSpacing=null;frames=ff.map(file=>({name:file.name,file}));timeIndex=0;$('time-aligned').checked=false;install(t,ff[0].name);saveFrame();toggleBusy(false);hideProgress();await runSegment(true)}
+ try{const t=await readStack(ff[0]);resetMitosis();sharedSpacing=null;frames=ff.map(file=>({name:file.name,file}));timeIndex=0;$('time-aligned').checked=false;$('sample-type').value='unknown';install(t,ff[0].name);saveFrame();toggleBusy(false);hideProgress();await runSegment(true)}
  catch(e){error('読み込みに失敗しました：'+e.message)}
  finally{toggleBusy(false);hideProgress();refreshTimeline()}
 }
 async function goFrame(i,{auto=true,internal=false}={}){
- i=Number(i);if(!Number.isInteger(i)||i<0||i>=frames.length||busy||playing||batching&&!internal)return false;
+ i=Number(i);if(!Number.isInteger(i)||i<0||i>=frames.length||busy||playing||draft||batching&&!internal)return false;
  saveFrame();if(i===timeIndex&&dataset&&frames[i].dataset)return true;
  const target=frames[i],prev=frames[timeIndex],oldIndex=timeIndex;error('');
  if(target.dataset){timeIndex=i;restoreFrame(target,false);return true}
@@ -78,9 +78,9 @@ $('time-select').addEventListener('change',()=>goFrame(Number($('time-select').v
 $('time-slider').addEventListener('input',()=>{if(!busy&&!playing&&!batching)goFrame(Number($('time-slider').value))});
 $('time-prev').addEventListener('click',()=>goFrame(timeIndex-1));$('time-next').addEventListener('click',()=>goFrame(timeIndex+1));
 $('time-aligned').addEventListener('change',()=>refreshTrackEditor(cur()?.result?.regions.get(selected)));
-$('time-interval').addEventListener('input',()=>updateTimeText(Math.max(0,timeIndex)));
+$('time-interval').addEventListener('input',()=>{updateTimeText(Math.max(0,timeIndex));refreshLineageGraph()});
 $('batch-segment').addEventListener('click',async()=>{
- if(busy||playing||batching||!dataset)return;
+ if(busy||playing||batching||draft||!dataset)return;
  let cfg;try{cfg=cfgFromInputs()}catch(e){error(e.message);return}
  if(!confirm('C'+(active+1)+' の未解析時点を、現在の閾値・分割条件で一括解析します。解析済み時点は変更しません。続けますか？'))return;
  const origin=timeIndex,channel=active;batching=true;refreshControls();let done=0;
@@ -97,10 +97,10 @@ function prevCandidates(r){
  return candidates.sort((a,b)=>knownUnits?a.dist-b.dist:a.q.track-b.q.track);
 }
 function refreshTrackControls(){
- const r=cur()?.result?.regions.get(selected),can=!!dataset&&!busy&&!playing&&!batching,candidates=prevCandidates(r);
+ const r=cur()?.result?.regions.get(selected),can=!!dataset&&!busy&&!playing&&!batching&&!draft,candidates=prevCandidates(r);
  for(const id of ['nucleus-id','track-assign','track-new','region-color','color-apply','phase-select','phase-apply','phase-pair'])$(id).disabled=!can||!r;
- $('track-clear').disabled=!can||!r?.track;$('track-all').disabled=!can||!cur()?.result?.regions.size;
- for(const id of ['track-previous','track-same','track-daughter'])$(id).disabled=!can||!r||!candidates.length;
+ $('track-same').textContent=sampleType()==='fixed'?'対応する核（仮説）':'同じ核（移動）';$('track-clear').disabled=!can||!r?.track;$('track-all').disabled=!can||!cur()?.result?.regions.size;
+ for(const id of ['track-previous','track-same','track-daughter'])$(id).disabled=!can||!r||!candidates.length;refreshSuggestControls();
 }
 function refreshTrackEditor(r){
  $('phase-select').value=AtlasMitosis.normPhase(r?.phase);$('phase-source').textContent=r?AtlasMitosis.sourceLabel(r.phaseSource):'';
@@ -111,7 +111,7 @@ function refreshTrackEditor(r){
  box.value=cand.some(o=>String(o.q.track)===String(prior))?prior:'';
  $('track-info').textContent=r?(r.track?'N'+r.track+(r.parent?' ← 親 N'+r.parent:'')+' ／ ':'番号未登録 ／ ')+(cand.length?'前時点の核を選択して移動・分裂を登録。':'前時点に番号付き核がない場合は新規番号を登録。'):'領域を選択して番号・色を登録してください。';
  refreshTrackControls();
- if(pageMode==='single')$('track-info').textContent=r?'核番号・色を登録できます。':'領域を選択して核番号・色を登録します。';
+ resetSuggestions();if(pageMode==='single')$('track-info').textContent=r?'核番号・色を登録できます。':'領域を選択して核番号・色を登録します。';
 }
 function refreshLineageStatus(){
  if(!dataset||timeIndex<0){$('lineage-status').textContent='';return}
@@ -120,7 +120,7 @@ function refreshLineageStatus(){
  $('lineage-status').classList.toggle('lineage-warning',!!(v.errors.length||v.incomplete.length));
 }
 function assignTrack(id,parent=0,copy=true){
- if(busy||playing||batching)return;const r=cur()?.result?.regions.get(selected);if(!r)return;
+ if(busy||playing||batching||draft)return;const r=cur()?.result?.regions.get(selected);if(!r)return;
  try{
   const obs=observations(),o=obs.find(o=>o.frame===timeIndex&&o.channel===active&&o.id===r.id);AtlasTrack.checkAssign(obs,o,id,parent);
   const ancestor=obs.find(o=>o.track===id&&o.frame!==timeIndex);
@@ -129,12 +129,12 @@ function assignTrack(id,parent=0,copy=true){
 }
 $('track-assign').addEventListener('click',()=>{const id=Number($('nucleus-id').value),r=cur()?.result?.regions.get(selected);assignTrack(id,r?.track===id?r.parent||0:0)});
 $('track-new').addEventListener('click',()=>{try{assignTrack(AtlasTrack.nextId(observations()),0)}catch(e){error(e.message)}});
-$('track-clear').addEventListener('click',()=>{const r=cur()?.result?.regions.get(selected);if(!r||busy||playing)return;transaction([r],[{...r,track:0,parent:0}]);status('核番号を解除しました。');updateAll(false)});
-$('track-all').addEventListener('click',()=>{if(busy||playing||!cur()?.result)return;try{let n=AtlasTrack.nextId(observations());const old=[...cur().result.regions.values()].filter(r=>!r.track),next=old.map(r=>({...r,track:n++,parent:0}));if(next.length){transaction(old,next);status(next.length+' 領域に新規核番号を付けました。');updateAll(false)}}catch(e){error(e.message)}});
+$('track-clear').addEventListener('click',()=>{const r=cur()?.result?.regions.get(selected);if(!r||busy||playing||draft)return;transaction([r],[{...r,track:0,parent:0}]);status('核番号を解除しました。');updateAll(false)});
+$('track-all').addEventListener('click',()=>{if(busy||playing||draft||!cur()?.result)return;try{let n=AtlasTrack.nextId(observations());const old=[...cur().result.regions.values()].filter(r=>!r.track),next=old.map(r=>({...r,track:n++,parent:0}));if(next.length){transaction(old,next);status(next.length+' 領域に新規核番号を付けました。');updateAll(false)}}catch(e){error(e.message)}});
 $('track-same').addEventListener('click',()=>{const id=Number($('track-previous').value);if(!id){error('前時点の核を選択してください。');return}assignTrack(id,0)});
 $('track-daughter').addEventListener('click',()=>{const par=Number($('track-previous').value);if(!par){error('前時点の親核を選択してください。');return}try{assignTrack(AtlasTrack.nextId(observations()),par,false)}catch(e){error(e.message)}});
 $('color-apply').addEventListener('click',()=>{
- const r=cur()?.result?.regions.get(selected);if(!r||busy||playing)return;
+ const r=cur()?.result?.regions.get(selected);if(!r||busy||playing||draft)return;
  try{const col=AtlasTrack.rgb($('region-color').value);if(!r.track){transaction([r],[{...r,color:col}])}else{
    saveFrame();for(const f of frames)for(const c of f.channels||[])if(c.result){const old=[...c.result.regions.values()].filter(a=>a.track===r.track);if(!old.length)continue;for(const a of old)c.result.regions.set(a.id,{...a,color:col.slice()});c.result.history.push({old,added:old.map(a=>a.id)});if(c.result.history.length>20)c.result.history.shift()}
   }status('ラベル色を変更しました。番号付き核は同じ番号の全時点に適用されます。');updateAll(false)
@@ -143,8 +143,8 @@ $('color-apply').addEventListener('click',()=>{
 function drawNumbers(ppu){
  const el=$('model-labels');el.replaceChildren();if(!$('show-numbers').checked||!displayLabels.length)return;
  const rect=renderer.canvas.getBoundingClientRect(),m=renderer.mat(),center=renderer.center;
- for(const p of displayLabels){if(!p.name.startsWith('N'))continue;const [x,y,z]=p.center.map((v,i)=>v-center[i]),px=rect.width/2+ppu*(m[0]*x+m[3]*y+m[6]*z),py=rect.height/2-ppu*(m[1]*x+m[4]*y+m[7]*z);if(px<0||py<0||px>rect.width||py>rect.height)continue;
-  const tag=document.createElement('span');tag.className='model-number';tag.textContent=p.name;tag.style.left=px+'px';tag.style.top=py+'px';tag.style.borderColor=AtlasTrack.hex(p.color);el.append(tag)}
+ for(const p of displayLabels){if(!p.name.startsWith('N')&&!(p.region&&p.region===cur()?.result?.regions.get(selected)))continue;const [x,y,z]=p.center.map((v,i)=>v-center[i]),px=rect.width/2+ppu*(m[0]*x+m[3]*y+m[6]*z),py=rect.height/2-ppu*(m[1]*x+m[4]*y+m[7]*z);if(px<0||py<0||px>rect.width||py>rect.height)continue;
+  const tag=document.createElement('span');tag.className='model-number'+(!playing&&$('highlight-selected').checked&&p.region&&p.region===cur()?.result?.regions.get(selected)?' selected':'');tag.textContent=p.name;tag.style.left=px+'px';tag.style.top=py+'px';tag.style.borderColor=AtlasTrack.hex(p.color);el.append(tag)}
 }
 $('show-numbers').addEventListener('change',()=>{drawSlice();renderer.schedule()});
 function visibleTimeChannels(){return channels.filter(c=>c.visible&&c.result).map(c=>c.index)}
@@ -162,7 +162,7 @@ function fitSeries(byFrame){
 function stopPlayback(){
  if(!playing)return;playing=false;clearInterval(playTimer);playTimer=null;timeIndex=Math.min(frames.length-1,Math.floor(playPos+1e-6));restoreFrame(frames[timeIndex],false);refreshControls();refreshTimeline();$('demo').disabled=false;$('time-demo').disabled=false;$('mitosis-demo').disabled=false;ui.file.disabled=false;status('再生を停止しました。実測時点 T'+timeIndex+' を編集中です。')
 }
-function play(){
+function play(){if(draft)return;
  if(playing){stopPlayback();return}if(busy||batching||!dataset)return;
  try{interval();const smooth=$('time-mode').value==='smooth',chs=visibleTimeChannels(),byFrame=readySeries(chs,smooth);saveFrame();const model=mitosisModel();fitSeries(byFrame);
   const stepMs=Number($('time-speed').value)||1000,start=timeIndex===frames.length-1?0:timeIndex,started=performance.now();playing=true;playPos=start;let last=-1;
@@ -176,15 +176,15 @@ function play(){
 }
 $('time-play').addEventListener('click',play);
 $('series-export').addEventListener('click',()=>{
- if(busy||playing||batching)return;
- try{const mins=interval(),chs=visibleTimeChannels();readySeries(chs,true);const flip=$('export-flip').checked&&$('flipz').checked,data=AtlasTrack.serialize(frames,mins,flip,chs),corrected=AtlasMitosis.exportData(data,mitosisSettings()),model=corrected.model;data.preferred_mode=$('time-mode').value==='smooth'?($('phase-correct').checked?'PHASE':'SMOOTH'):'MEASURED';
-  const entries=[['timeline.json',JSON.stringify(data)],['tracks.csv',AtlasTrack.csv(frames,mins,chs,o=>AtlasMitosis.cellId(model,o,o.frame))],['cell_counts.csv',AtlasMitosis.countCSV(data.frames.map(f=>f.observations),mins,model,chs)],['blender_animation.py',$('blender-code').textContent],['README.txt','Ciona 4D Atlas — Timeline export\n\n1. Extract all files into one folder.\n2. Blender > Scripting > Text Editor > Open blender_animation.py.\n3. If required, edit DATA_PATH to the full timeline.json path. Run Script. Press Space to play.\n4. Three collections: measured surfaces, basic spherical interpolation, and mitotic phase correction (schematic ellipsoids, not measured chromosome shapes).\nCell counts are user-defined conventions; phase candidates and interpolated stages are not measured. Toggle collection visibility in Outliner, or set MODE before running.\n\nFrame step: 24; change FRAME_STEP in script if desired. One unit = micrometer when calibrated. Nucleus IDs and parent IDs are manual annotations; exposed CSV uses original image coordinates.\n']];
+ if(busy||playing||batching||draft)return;
+ try{const mins=interval(),chs=visibleTimeChannels();readySeries(chs,true);const flip=$('export-flip').checked&&$('flipz').checked,data=AtlasTrack.serialize(frames,mins,flip,chs),corrected=AtlasMitosis.exportData(data,mitosisSettings()),model=corrected.model;data.sample_type=sampleType();data.correspondence_notice=sampleType()==='live'?'Manual identity correspondence in one live specimen.':'Cross-sample or unspecified correspondence; interpolation is schematic, not observed movement.';data.preferred_mode=$('time-mode').value==='smooth'?($('phase-correct').checked?'PHASE':'SMOOTH'):'MEASURED';
+  const lineage=AtlasLineage.layout(observations().filter(o=>chs.includes(o.channel)),frames.length,mins);const entries=[['lineage.svg',AtlasLineage.svg(lineage)],['timeline.json',JSON.stringify(data)],['tracks.csv',AtlasTrack.csv(frames,mins,chs,o=>AtlasMitosis.cellId(model,o,o.frame),sampleType())],['cell_counts.csv',AtlasMitosis.countCSV(data.frames.map(f=>f.observations),mins,model,chs)],['blender_animation.py',$('blender-code').textContent],['README.txt','Ciona 4D Atlas — Timeline export\n\n1. Extract all files into one folder.\n2. Blender > Scripting > Text Editor > Open blender_animation.py.\n3. If required, edit DATA_PATH to the full timeline.json path. Run Script. Press Space to play.\n4. Three collections: measured surfaces, basic spherical interpolation, and mitotic phase correction (schematic ellipsoids, not measured chromosome shapes).\nCell counts are user-defined conventions; phase candidates and interpolated stages are not measured. Toggle collection visibility in Outliner, or set MODE before running.\n\nFrame step: 24; change FRAME_STEP in script if desired. One unit = micrometer when calibrated. Nucleus IDs and parent IDs are explicit user annotations; lineage.svg shows registered observations. sample_type in timeline.json distinguishes live and fixed samples; fixed-sample interpolation is schematic, not physical motion; exposed CSV uses original image coordinates.\n']];
   const zip=AtlasExport.zip(entries),url=URL.createObjectURL(zip),a=document.createElement('a');a.href=url;a.download='Ciona_4D_Atlas_timeline.zip';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status('時系列ZIPを保存しました（実測メッシュ・補間・核番号・Blenderスクリプト）。');error('');
  }catch(e){error('時系列書き出し：'+e.message)}
 });
 async function launchTimelineDemo(mitotic=false){
- if(pageMode!=='timeline'&&!busy&&!playing&&!batching)switchWorkspace('timeline');
- if(busy||playing||batching)return;if(dataset&&hasEdits()&&!confirm('現在の時系列・編集を破棄して時系列デモを開きますか？'))return;
+ if(pageMode!=='timeline'&&!busy&&!playing&&!batching&&!draft)switchWorkspace('timeline');
+ if(busy||playing||batching||draft)return;if(dataset&&hasEdits()&&!confirm('現在の時系列・編集を破棄して時系列デモを開きますか？'))return;
  error('');toggleBusy(true);const width=72,height=60,depth=22,spacingDemo=[.5,.5,1];let spots=[
   [[1,20,22,9,5],[2,45,41,12,5],[3,46,15,10,4]],
   [[1,25,24,9,5],[2,43,39,12,5],[3,46,17,10,4]],
@@ -193,7 +193,7 @@ async function launchTimelineDemo(mitotic=false){
  ];
  if(mitotic){spots=[[[1,17,20,9,5],[2,47,42,12,5],[3,46,14,10,4]],...spots,[[4,14,30,10,4],[5,38,30,11,4],[2,43,44,12,5],[3,50,23,10,4]]];}
  resetMitosis();if(mitotic){$('phase-correct').checked=true;$('time-mode').value='smooth';}
- sharedSpacing=null;frames=[];timeIndex=-1;$('time-aligned').checked=true;$('time-interval').value=10;
+ sharedSpacing=null;frames=[];timeIndex=-1;$('time-aligned').checked=true;$('sample-type').value='live';$('time-interval').value=10;
  try{for(let t=0;t<spots.length;t++){const raw=new Uint16Array(width*height*depth);
    for(let z=0;z<depth;z++)for(let y=0;y<height;y++)for(let x=0;x<width;x++){let val=20;for(const [,cx,cy,cz,r] of spots[t]){const d=((x-cx)/r)**2+((y-cy)/r)**2+((z-cz)/(r*.65))**2;val+=d<1?1400:0}raw[(z*height+y)*width+x]=val}
    const name='Synthetic_T'+String(t).padStart(2,'0'),dt={width,height,depth,channels:[raw],bits:16,type:'Synthetic timeline',spacing:spacingDemo,note:['合成画像（実際の生物試料ではありません）'],forceManual:false};
@@ -221,11 +221,11 @@ $('cal-all').addEventListener('click',()=>{
 });
 function downloadArtifact(text,name,type='application/json'){const blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 $('project-save').addEventListener('click',()=>{
- if(busy||playing||batching||!dataset)return;
- try{saveFrame();const doc=AtlasProject.pack(frames,interval(),$('time-aligned').checked,$('flipz').checked,sharedSpacing,mitosisSettings());downloadArtifact(JSON.stringify(doc),'Ciona_4D_Atlas_edit_project.json');status('編集プロジェクトを保存しました。復元するときは元のTIFFを同じ順番で開いてください。');error('')}catch(e){error('プロジェクト保存：'+e.message)}
+ if(busy||playing||batching||draft||!dataset)return;
+ try{saveFrame();const doc=AtlasProject.pack(frames,interval(),$('time-aligned').checked,$('flipz').checked,sharedSpacing,mitosisSettings(),sampleType());downloadArtifact(JSON.stringify(doc),'Ciona_4D_Atlas_edit_project.json');status('編集プロジェクトを保存しました。復元するときは元のTIFFを同じ順番で開いてください。');error('')}catch(e){error('プロジェクト保存：'+e.message)}
 });
 $('project-load').addEventListener('change',async()=>{
- const file=$('project-load').files?.[0];$('project-load').value='';if(!file||!dataset||busy||playing||batching)return;
+ const file=$('project-load').files?.[0];$('project-load').value='';if(!file||!dataset||busy||playing||batching||draft)return;
  if(!confirm('読み込んだTIFF系列の編集状態を、保存したプロジェクトで置き換えますか？'))return;
  saveFrame();toggleBusy(true);progress(0,'プロジェクトを確認しています');error('');
  try{
@@ -248,7 +248,7 @@ $('project-load').addEventListener('change',async()=>{
    }
    staged.push({...f,dataset:{...dt,channels:arr},channels:cs,active:0,z:Math.floor(dt.depth/2),spacing:saved.spacing.slice(),calibrated:saved.calibrated,calInputs:saved.calInputs||saved.spacing,manualC:saved.manualC,manualOrder:saved.manualOrder});
   }
-  frames=staged;timeIndex=0;sharedSpacing=doc.shared_spacing||null;applyMitosisSettings(doc.mitosis);$('time-interval').value=doc.interval_minutes;$('time-aligned').checked=doc.aligned;$('flipz').checked=doc.flip_z;renderer.setFlip(doc.flip_z);restoreFrame(frames[0],true);status('編集プロジェクトを復元しました。核番号・親子・色・領域マスクを再編集できます。');
+  frames=staged;timeIndex=0;sharedSpacing=doc.shared_spacing||null;applyMitosisSettings(doc.mitosis);$('time-interval').value=doc.interval_minutes;$('time-aligned').checked=doc.aligned;$('sample-type').value=['live','fixed'].includes(doc.sample_type)?doc.sample_type:'unknown';$('flipz').checked=doc.flip_z;renderer.setFlip(doc.flip_z);restoreFrame(frames[0],true);status('編集プロジェクトを復元しました。核番号・親子・色・領域マスクを再編集できます。');
  }catch(e){error('プロジェクト復元：'+e.message)}
  finally{toggleBusy(false);hideProgress();refreshTimeline()}
 });
@@ -260,10 +260,10 @@ function setPageChrome(page){
  ui.file.multiple=page==='timeline';$('drop-title').textContent=page==='single'?'Confocal TIFFをここにドロップ（1時点）':'Confocal TIFFをここにドロップ（複数時点・ファイル名順）';
 }
 function switchWorkspace(page){
- if(page===pageMode||busy||playing||batching)return;
- saveFrame();workspaces[pageMode]={frames,timeIndex,sharedSpacing,mitosis:mitosisSettings(),interval:$('time-interval').value,speed:$('time-speed').value,timeMode:$('time-mode').value,aligned:$('time-aligned').checked,flip:$('flipz').checked,exportFlip:$('export-flip').checked,showNumbers:$('show-numbers').checked,showCells:$('show-cell-id').checked,overlay:$('overlay').checked};
+ if(page===pageMode||busy||playing||batching||draft)return;
+ saveFrame();workspaces[pageMode]={frames,timeIndex,sharedSpacing,mitosis:mitosisSettings(),interval:$('time-interval').value,speed:$('time-speed').value,timeMode:$('time-mode').value,aligned:$('time-aligned').checked,sampleType:sampleType(),flip:$('flipz').checked,exportFlip:$('export-flip').checked,showNumbers:$('show-numbers').checked,showCells:$('show-cell-id').checked,highlight:$('highlight-selected').checked,overlay:$('overlay').checked};
  setPageChrome(page);const w=workspaces[page];delete workspaces[page];frames=w?.frames||[];timeIndex=w?.timeIndex??-1;sharedSpacing=w?.sharedSpacing||null;
- applyMitosisSettings(w?.mitosis);$('time-interval').value=w?.interval||10;$('time-speed').value=w?.speed||1000;$('time-mode').value=w?.timeMode||'measured';$('time-aligned').checked=!!w?.aligned;$('flipz').checked=w?.flip??true;renderer.setFlip($('flipz').checked);$('export-flip').checked=!!w?.exportFlip;$('show-numbers').checked=w?.showNumbers??true;$('show-cell-id').checked=w?.showCells??true;$('overlay').checked=w?.overlay??true;
+ applyMitosisSettings(w?.mitosis);$('time-interval').value=w?.interval||10;$('time-speed').value=w?.speed||1000;$('time-mode').value=w?.timeMode||'measured';$('time-aligned').checked=!!w?.aligned;$('sample-type').value=w?.sampleType||'unknown';$('flipz').checked=w?.flip??true;renderer.setFlip($('flipz').checked);$('export-flip').checked=!!w?.exportFlip;$('show-numbers').checked=w?.showNumbers??true;$('show-cell-id').checked=w?.showCells??true;$('highlight-selected').checked=w?.highlight??true;$('overlay').checked=w?.overlay??true;
  error('');if(timeIndex>=0&&frames[timeIndex]?.dataset){restoreFrame(frames[timeIndex],true);return}
  dataset=null;channels=[];active=0;calibrated=false;spacing=[1,1,1];z=0;clearSelection();mode='select';source.width=1;source.height=1;
  $('filename').textContent='画像未読み込み';$('dimensions').textContent='';$('format').textContent='';$('load-note').textContent='';$('sx').value='';$('sy').value='';$('sz').value='';$('cal-confirm').checked=false;$('cal-note').textContent='数値未確認の体積は定量値として出力しません。';$('slice-empty').hidden=false;$('slice-meta').textContent='—';$('ztext').textContent='—';$('scale2').hidden=true;$('model-empty').hidden=false;ui.z.max=0;ui.z.value=0;updateChannelOptions();updateAll(false);status(page==='single'?'単一TIFFから3Dモデルを作成します。':'時点ごとのTIFFを読み込み、時系列を作成します。');
@@ -283,7 +283,7 @@ function renderCellCount(model,t,obs){
  const z=AtlasMitosis.counts(model,obs,t,active);$('cell-count').textContent='C'+(active+1)+' · 核領域 '+z.regions+' ／ 定義上の細胞 '+z.definedCells+(z.unresolved?'（未確定あり）':z.provisional?'（自動候補を含む）':'');
 }
 function refreshMitosisButtons(){
- const blocked=busy||batching||playing||!dataset,sel=$('division-select').value;
+ const blocked=busy||batching||playing||!!draft||!dataset,sel=$('division-select').value;
  $('division-select').disabled=blocked||!$('division-select').children.length||$('division-select').children.length===1;
  for(const id of ['division-at','division-set','division-clear'])$(id).disabled=blocked||!sel;
 }

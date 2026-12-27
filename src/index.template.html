@@ -11,7 +11,7 @@ __CSS__
 </head>
 <body>
 <header class="header">
-  <div><h1>Ciona 4D Atlas <span class="version">v0.3.1</span></h1><p>Confocal stack · 3D segmentation & lineage tracking</p></div>
+  <div><h1>Ciona 4D Atlas <span class="version">v0.4</span></h1><p>Confocal stack · 3D segmentation & lineage tracking</p></div>
   <div class="private"><span class="private-dot"></span> Local processing / 画像は端末内のみ</div>
 </header>
 <main class="single-mode" id="main-page">
@@ -35,6 +35,7 @@ __CSS__
     <div class="panel-head"><h2>時間軸・核の追跡</h2><span id="time-summary" class="muted">TIFFを複数選択するとファイル名順に読み込みます</span></div>
     <div class="time-toolbar">
       <label class="button small">時点を末尾に追加<input id="add-files" type="file" accept=".tif,.tiff" multiple hidden disabled></label>
+      <label>試料 <select id="sample-type" value="unknown"><option value="unknown">未指定</option><option value="live">同一個体（ライブ）</option><option value="fixed">固定・別個体</option></select></label>
       <label>撮影間隔 <input id="time-interval" type="number" min=".01" max="100000" step="any" value="10"> 分</label>
       <label>時点 <select id="time-select" disabled><option>未読込</option></select></label>
       <button id="time-prev" class="button small" disabled>◀</button>
@@ -123,7 +124,7 @@ __CSS__
             <button type="button" class="small button" id="fit-slice" disabled>全体</button>
           </div>
           <div class="canvasbox slice-canvasbox">
-            <canvas id="slice" aria-label="Confocal Z断面。クリックして領域または分割マーカーを指定"></canvas>
+            <canvas id="slice" aria-label="Confocal Z断面。領域選択・分割・ブラシによるマスク編集"></canvas>
             <div id="slice-empty" class="placeholder">画像をドラッグ＆ドロップ</div>
             <div id="scale2" class="scalebar" hidden><span></span><i></i></div>
           </div>
@@ -138,11 +139,21 @@ __CSS__
             <button class="button small" id="cancel-seed" type="button" disabled>指定取消</button>
             <button class="button small" id="undo" type="button" disabled>元に戻す</button>
           </div>
+          <div class="brush-panel">
+            <div class="toolbar"><button id="brush-new" class="button small primary" type="button" disabled>＋ 新規核を追加</button><button id="brush-start" class="button small" type="button" disabled>選択核の輪郭を修正</button></div>
+            <div id="brush-tools" hidden>
+              <div class="toolbar"><button id="brush-add" class="button small active" type="button">塗り足し</button><button id="brush-erase" class="button small" type="button">消しゴム</button><button id="brush-pan" class="button small" type="button">画像移動</button></div>
+              <div class="two fields"><label>ブラシ半径 (px)<input id="brush-r" type="number" min="1" max="50" step="1" value="4"></label><label>前後のZ範囲 (±枚)<input id="brush-z" type="number" min="0" max="12" step="1" value="0"></label></div>
+              <p class="subtle brush-help">断面をなぞって編集。Z=0は現在の断面のみ、Z&gt;0は前後も楕円状に編集します。黄色は編集中の領域。他の核を上書きしません。</p>
+              <div class="toolbar"><button id="brush-apply" class="button small primary" type="button">修正を適用</button><button id="brush-undo" class="button small" type="button">1筆戻す</button><button id="brush-cancel" class="button small" type="button">取消</button></div>
+              <div id="brush-summary" class="subtle" role="status"></div>
+            </div>
+          </div>
           <div id="edit-status" class="edit-status" aria-live="polite">画像を読み込んで解析すると編集できます。</div>
         </section>
         <section class="panel model-panel">
           <div class="panel-head"><h2>3Dモデル</h2><span id="model-count" class="muted">—</span></div>
-          <div class="toolbar"><label class="check"><input id="flipz" type="checkbox" checked> 手前・奥を反転（Z）</label><label class="check"><input id="show-numbers" type="checkbox" checked> 核番号</label><button type="button" id="reset3d" class="button small">向きを戻す</button></div>
+          <div class="toolbar"><label class="check"><input id="flipz" type="checkbox" checked> 手前・奥を反転（Z）</label><label class="check"><input id="show-numbers" type="checkbox" checked> 核番号</label><label class="check"><input id="highlight-selected" type="checkbox" checked> 選択核を強調</label><button type="button" id="reset3d" class="button small">向きを戻す</button></div>
           <div class="canvasbox model-canvasbox"><canvas id="model" aria-label="3D領域モデル。ドラッグで回転"></canvas><div id="model-labels" class="model-labels"></div><div id="model-empty" class="placeholder">解析後に3Dモデルを表示</div><div id="scale3" class="scalebar" hidden><span></span><i></i></div></div>
           <div class="toolbar"><label class="inline">拡大 <input id="zoom3d" type="range" min=".3" max="8" step=".05" value="1"></label><span id="zoom3dvalue">1.0×</span><button type="button" class="button small" id="fit3d">表示に合わせる</button></div>
           <div id="channel-visibility" class="channel-vis"></div>
@@ -156,6 +167,12 @@ __CSS__
         <div class="lineage-editor">
           <div class="lineage-row"><label>核番号 N<input type="number" id="nucleus-id" min="1" max="999999999" step="1" placeholder="例：1" disabled></label><button id="track-assign" class="button small" disabled>番号登録</button><button id="track-new" class="button small" disabled>新規番号</button><button id="track-clear" class="button small" disabled>番号解除</button><button id="track-all" class="button small" disabled>未登録に連番</button>
           <label>ラベル色 <input id="region-color" type="color" value="#ff7777" disabled></label><button id="color-apply" class="button small" disabled>色を適用</button></div>
+          <section class="suggest-panel time-only">
+            <div class="panel-head"><h2>核対応の候補</h2><button id="suggest-run" class="button small" type="button" disabled>選択核の候補を計算</button></div>
+            <label class="check"><input id="suggest-intensity" type="checkbox" checked> 蛍光の相対強度を参考にする</label>
+            <p id="suggest-status" class="subtle">前時点の核に番号を登録し、現在の核を選択してください。</p>
+            <div id="suggest-results" class="suggest-results"></div>
+          </section>
           <div class="lineage-row time-only"><label>前時点の核 <select id="track-previous" disabled><option value="">前時点の番号付き核を選択</option></select></label><button id="track-same" class="button small" disabled>同じ核（移動）</button><button id="track-daughter" class="button small" disabled>娘核（分裂）</button></div>
           <div class="lineage-row time-only">
             <label>選択核の分裂期 <select id="phase-select" value="unknown" disabled><option value="unknown">未設定・判定不能</option><option value="interphase">間期</option><option value="prophase">前期</option><option value="metaphase">中期</option><option value="anaphase">後期</option><option value="telophase">終期</option></select></label>
@@ -166,6 +183,12 @@ __CSS__
         </div>
         <div id="region-info" class="subtle" role="status" aria-live="polite">一覧または断面で領域を選択。</div>
         <div class="table-scroll"><table><thead><tr><th>領域ID</th><th>核番号</th><th class="time-only">親核</th><th class="time-only">分裂期</th><th class="time-only">細胞ID（定義）</th><th>細胞名</th><th>XYZ（voxel）</th><th>体積 (voxel)</th><th>体積 (µm³)</th><th>端</th><th>編集</th></tr></thead><tbody id="region-rows"><tr><td colspan="11">まだ領域がありません</td></tr></tbody></table></div>
+      </section>
+      <section class="panel time-only" id="lineage-panel">
+        <div class="panel-head"><h2>細胞系譜図</h2><span id="lineage-graph-summary" class="muted"></span></div>
+        <div class="toolbar"><label class="check"><input type="checkbox" id="lineage-current-channel" checked> 選択チャンネルのみ</label><button id="lineage-export" class="button small" type="button" disabled>系譜図をSVG保存</button></div>
+        <p class="subtle">登録済みの核番号・親子関係から生成。核をクリックすると該当時点・チャンネル・Z断面を表示し、3Dで選択核を強調します。</p>
+        <div class="lineage-scroll" id="lineage-scroll"><div id="lineage-graph" class="lineage-graph"></div></div>
       </section>
     </div>
   </div>
@@ -179,6 +202,9 @@ __EXPORT__
 __TRACK__
 __MITOSIS__
 __PROJECT__
+__EDIT__
+__SUGGEST__
+__LINEAGE__
 </script>
 <script type="text/plain" id="worker-code">
 __CORE__

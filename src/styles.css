@@ -21,3 +21,14 @@
 @media(max-width:600px){.mode-tab{font-size:12px;padding:10px 5px}.mitosis-controls .time-toolbar{gap:7px}.mitosis-controls select{max-width:225px}}
 
 .delete-hint{margin:8px 0 0} #region-info{margin:8px 0}
+
+.brush-panel{margin-top:9px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel-deep)}
+.brush-panel .toolbar{margin:3px 0}.brush-help{margin-top:6px} 
+.suggest-panel{border:1px solid var(--border);border-radius:8px;padding:10px;margin:7px 0;background:var(--panel-deep)}
+.suggest-panel .panel-head{margin-bottom:6px}.suggest-panel .check{margin:6px 0}
+.suggest-results{display:grid;gap:6px;margin-top:7px}.suggest-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px;border:1px solid var(--border);border-radius:7px}.suggest-desc{flex:1;min-width:160px}.suggest-desc strong{font-size:13px}.suggest-desc span{display:block;color:var(--muted);font-size:11px}.suggest-buttons{display:flex;flex-wrap:wrap;gap:4px}
+.lineage-scroll{overflow:auto;max-height:480px;border:1px solid var(--border);border-radius:8px;margin-top:8px;background:var(--panel-deep)}
+.lineage-graph{position:relative;min-width:100%;min-height:90px}.lineage-axis,.lineage-lane{position:absolute;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lineage-line{position:absolute;height:2px;transform-origin:0 50%;pointer-events:none;background:#79909f;opacity:.8}.lineage-line.division{background:var(--accent)}.lineage-line.gap{height:1px;background:repeating-linear-gradient(90deg,#79909f 0 4px,transparent 4px 8px)}.lineage-node{position:absolute;min-width:56px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;border:1px solid var(--border);border-radius:6px;padding:5px 6px;text-align:center;color:#edf3f6;background:#263849;transform:translate(-50%,-50%);line-height:1.25}.lineage-node.current{outline:2px solid #ffd37d;outline-offset:2px}.lineage-node.active-time{background:#35515b}.lineage-node:focus-visible{outline:3px solid #67d2cc}
+.model-number.selected{outline:2px solid #ffce72;color:#fff2c9;z-index:3}
+
+.edit-row-button{margin-left:5px}

@@ -30,11 +30,22 @@
 
 .delete-hint{margin:8px 0 0} #region-info{margin:8px 0}
 
+.brush-panel{margin-top:9px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel-deep)}
+.brush-panel .toolbar{margin:3px 0}.brush-help{margin-top:6px} 
+.suggest-panel{border:1px solid var(--border);border-radius:8px;padding:10px;margin:7px 0;background:var(--panel-deep)}
+.suggest-panel .panel-head{margin-bottom:6px}.suggest-panel .check{margin:6px 0}
+.suggest-results{display:grid;gap:6px;margin-top:7px}.suggest-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px;border:1px solid var(--border);border-radius:7px}.suggest-desc{flex:1;min-width:160px}.suggest-desc strong{font-size:13px}.suggest-desc span{display:block;color:var(--muted);font-size:11px}.suggest-buttons{display:flex;flex-wrap:wrap;gap:4px}
+.lineage-scroll{overflow:auto;max-height:480px;border:1px solid var(--border);border-radius:8px;margin-top:8px;background:var(--panel-deep)}
+.lineage-graph{position:relative;min-width:100%;min-height:90px}.lineage-axis,.lineage-lane{position:absolute;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lineage-line{position:absolute;height:2px;transform-origin:0 50%;pointer-events:none;background:#79909f;opacity:.8}.lineage-line.division{background:var(--accent)}.lineage-line.gap{height:1px;background:repeating-linear-gradient(90deg,#79909f 0 4px,transparent 4px 8px)}.lineage-node{position:absolute;min-width:56px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;border:1px solid var(--border);border-radius:6px;padding:5px 6px;text-align:center;color:#edf3f6;background:#263849;transform:translate(-50%,-50%);line-height:1.25}.lineage-node.current{outline:2px solid #ffd37d;outline-offset:2px}.lineage-node.active-time{background:#35515b}.lineage-node:focus-visible{outline:3px solid #67d2cc}
+.model-number.selected{outline:2px solid #ffce72;color:#fff2c9;z-index:3}
+
+.edit-row-button{margin-left:5px}
+
 </style>
 </head>
 <body>
 <header class="header">
-  <div><h1>Ciona 4D Atlas <span class="version">v0.3.1</span></h1><p>Confocal stack · 3D segmentation & lineage tracking</p></div>
+  <div><h1>Ciona 4D Atlas <span class="version">v0.4</span></h1><p>Confocal stack · 3D segmentation & lineage tracking</p></div>
   <div class="private"><span class="private-dot"></span> Local processing / 画像は端末内のみ</div>
 </header>
 <main class="single-mode" id="main-page">
@@ -58,6 +69,7 @@
     <div class="panel-head"><h2>時間軸・核の追跡</h2><span id="time-summary" class="muted">TIFFを複数選択するとファイル名順に読み込みます</span></div>
     <div class="time-toolbar">
       <label class="button small">時点を末尾に追加<input id="add-files" type="file" accept=".tif,.tiff" multiple hidden disabled></label>
+      <label>試料 <select id="sample-type" value="unknown"><option value="unknown">未指定</option><option value="live">同一個体（ライブ）</option><option value="fixed">固定・別個体</option></select></label>
       <label>撮影間隔 <input id="time-interval" type="number" min=".01" max="100000" step="any" value="10"> 分</label>
       <label>時点 <select id="time-select" disabled><option>未読込</option></select></label>
       <button id="time-prev" class="button small" disabled>◀</button>
@@ -146,7 +158,7 @@
             <button type="button" class="small button" id="fit-slice" disabled>全体</button>
           </div>
           <div class="canvasbox slice-canvasbox">
-            <canvas id="slice" aria-label="Confocal Z断面。クリックして領域または分割マーカーを指定"></canvas>
+            <canvas id="slice" aria-label="Confocal Z断面。領域選択・分割・ブラシによるマスク編集"></canvas>
             <div id="slice-empty" class="placeholder">画像をドラッグ＆ドロップ</div>
             <div id="scale2" class="scalebar" hidden><span></span><i></i></div>
           </div>
@@ -161,11 +173,21 @@
             <button class="button small" id="cancel-seed" type="button" disabled>指定取消</button>
             <button class="button small" id="undo" type="button" disabled>元に戻す</button>
           </div>
+          <div class="brush-panel">
+            <div class="toolbar"><button id="brush-new" class="button small primary" type="button" disabled>＋ 新規核を追加</button><button id="brush-start" class="button small" type="button" disabled>選択核の輪郭を修正</button></div>
+            <div id="brush-tools" hidden>
+              <div class="toolbar"><button id="brush-add" class="button small active" type="button">塗り足し</button><button id="brush-erase" class="button small" type="button">消しゴム</button><button id="brush-pan" class="button small" type="button">画像移動</button></div>
+              <div class="two fields"><label>ブラシ半径 (px)<input id="brush-r" type="number" min="1" max="50" step="1" value="4"></label><label>前後のZ範囲 (±枚)<input id="brush-z" type="number" min="0" max="12" step="1" value="0"></label></div>
+              <p class="subtle brush-help">断面をなぞって編集。Z=0は現在の断面のみ、Z&gt;0は前後も楕円状に編集します。黄色は編集中の領域。他の核を上書きしません。</p>
+              <div class="toolbar"><button id="brush-apply" class="button small primary" type="button">修正を適用</button><button id="brush-undo" class="button small" type="button">1筆戻す</button><button id="brush-cancel" class="button small" type="button">取消</button></div>
+              <div id="brush-summary" class="subtle" role="status"></div>
+            </div>
+          </div>
           <div id="edit-status" class="edit-status" aria-live="polite">画像を読み込んで解析すると編集できます。</div>
         </section>
         <section class="panel model-panel">
           <div class="panel-head"><h2>3Dモデル</h2><span id="model-count" class="muted">—</span></div>
-          <div class="toolbar"><label class="check"><input id="flipz" type="checkbox" checked> 手前・奥を反転（Z）</label><label class="check"><input id="show-numbers" type="checkbox" checked> 核番号</label><button type="button" id="reset3d" class="button small">向きを戻す</button></div>
+          <div class="toolbar"><label class="check"><input id="flipz" type="checkbox" checked> 手前・奥を反転（Z）</label><label class="check"><input id="show-numbers" type="checkbox" checked> 核番号</label><label class="check"><input id="highlight-selected" type="checkbox" checked> 選択核を強調</label><button type="button" id="reset3d" class="button small">向きを戻す</button></div>
           <div class="canvasbox model-canvasbox"><canvas id="model" aria-label="3D領域モデル。ドラッグで回転"></canvas><div id="model-labels" class="model-labels"></div><div id="model-empty" class="placeholder">解析後に3Dモデルを表示</div><div id="scale3" class="scalebar" hidden><span></span><i></i></div></div>
           <div class="toolbar"><label class="inline">拡大 <input id="zoom3d" type="range" min=".3" max="8" step=".05" value="1"></label><span id="zoom3dvalue">1.0×</span><button type="button" class="button small" id="fit3d">表示に合わせる</button></div>
           <div id="channel-visibility" class="channel-vis"></div>
@@ -179,6 +201,12 @@
         <div class="lineage-editor">
           <div class="lineage-row"><label>核番号 N<input type="number" id="nucleus-id" min="1" max="999999999" step="1" placeholder="例：1" disabled></label><button id="track-assign" class="button small" disabled>番号登録</button><button id="track-new" class="button small" disabled>新規番号</button><button id="track-clear" class="button small" disabled>番号解除</button><button id="track-all" class="button small" disabled>未登録に連番</button>
           <label>ラベル色 <input id="region-color" type="color" value="#ff7777" disabled></label><button id="color-apply" class="button small" disabled>色を適用</button></div>
+          <section class="suggest-panel time-only">
+            <div class="panel-head"><h2>核対応の候補</h2><button id="suggest-run" class="button small" type="button" disabled>選択核の候補を計算</button></div>
+            <label class="check"><input id="suggest-intensity" type="checkbox" checked> 蛍光の相対強度を参考にする</label>
+            <p id="suggest-status" class="subtle">前時点の核に番号を登録し、現在の核を選択してください。</p>
+            <div id="suggest-results" class="suggest-results"></div>
+          </section>
           <div class="lineage-row time-only"><label>前時点の核 <select id="track-previous" disabled><option value="">前時点の番号付き核を選択</option></select></label><button id="track-same" class="button small" disabled>同じ核（移動）</button><button id="track-daughter" class="button small" disabled>娘核（分裂）</button></div>
           <div class="lineage-row time-only">
             <label>選択核の分裂期 <select id="phase-select" value="unknown" disabled><option value="unknown">未設定・判定不能</option><option value="interphase">間期</option><option value="prophase">前期</option><option value="metaphase">中期</option><option value="anaphase">後期</option><option value="telophase">終期</option></select></label>
@@ -189,6 +217,12 @@
         </div>
         <div id="region-info" class="subtle" role="status" aria-live="polite">一覧または断面で領域を選択。</div>
         <div class="table-scroll"><table><thead><tr><th>領域ID</th><th>核番号</th><th class="time-only">親核</th><th class="time-only">分裂期</th><th class="time-only">細胞ID（定義）</th><th>細胞名</th><th>XYZ（voxel）</th><th>体積 (voxel)</th><th>体積 (µm³)</th><th>端</th><th>編集</th></tr></thead><tbody id="region-rows"><tr><td colspan="11">まだ領域がありません</td></tr></tbody></table></div>
+      </section>
+      <section class="panel time-only" id="lineage-panel">
+        <div class="panel-head"><h2>細胞系譜図</h2><span id="lineage-graph-summary" class="muted"></span></div>
+        <div class="toolbar"><label class="check"><input type="checkbox" id="lineage-current-channel" checked> 選択チャンネルのみ</label><button id="lineage-export" class="button small" type="button" disabled>系譜図をSVG保存</button></div>
+        <p class="subtle">登録済みの核番号・親子関係から生成。核をクリックすると該当時点・チャンネル・Z断面を表示し、3Dで選択核を強調します。</p>
+        <div class="lineage-scroll" id="lineage-scroll"><div id="lineage-graph" class="lineage-graph"></div></div>
       </section>
     </div>
   </div>
@@ -374,8 +408,8 @@ class AtlasRenderer {
  }
  static normals(v,f){const n=new Float32Array(v.length);for(let i=0;i<f.length;i+=3){const a=f[i]*3,b=f[i+1]*3,c=f[i+2]*3,x=v[b]-v[a],y=v[b+1]-v[a+1],z=v[b+2]-v[a+2],u=v[c]-v[a],w=v[c+1]-v[a+1],t=v[c+2]-v[a+2],nx=y*t-z*w,ny=z*u-x*t,nz=x*w-y*u;for(const p of [a,b,c]){n[p]+=nx;n[p+1]+=ny;n[p+2]+=nz}}for(let i=0;i<n.length;i+=3){const l=Math.hypot(n[i],n[i+1],n[i+2])||1;n[i]/=l;n[i+1]/=l;n[i+2]/=l}return n}
  dispose(){if(this.program)for(const m of this.models){if(m.pb)this.gl.deleteBuffer(m.pb);if(m.nb)this.gl.deleteBuffer(m.nb);if(m.ib)this.gl.deleteBuffer(m.ib)}this.models=[]}
- setModels(regions,fit=false){this.dispose();const gl=this.gl;let skipped=0;for(const r of regions){const v=r.mesh.v,f=r.mesh.f,n=AtlasRenderer.normals(v,f),m={v,f,n,col:r.color};if(this.program){let idx=f;if(!this.u32){if(v.length/3>=65536){ // Compact per-triangle chunks for legacy WebGL.
-       for(let k=0;k<f.length;k+=3*18000){const end=Math.min(f.length,k+3*18000),p=new Float32Array((end-k)*3),nn=new Float32Array(p.length),arr=new Uint16Array(end-k);for(let i=k;i<end;i++){const q=f[i]*3,j=(i-k)*3;p.set(v.subarray(q,q+3),j);nn.set(n.subarray(q,q+3),j);arr[i-k]=i-k}this.upload({v:p,f:arr,n:nn,col:r.color});}continue}
+ setModels(regions,fit=false){this.dispose();const gl=this.gl;let skipped=0;for(const r of regions){const v=r.mesh.v,f=r.mesh.f,n=AtlasRenderer.normals(v,f),m={v,f,n,col:r.color,region:r};if(this.program){let idx=f;if(!this.u32){if(v.length/3>=65536){ // Compact per-triangle chunks for legacy WebGL.
+       for(let k=0;k<f.length;k+=3*18000){const end=Math.min(f.length,k+3*18000),p=new Float32Array((end-k)*3),nn=new Float32Array(p.length),arr=new Uint16Array(end-k);for(let i=k;i<end;i++){const q=f[i]*3,j=(i-k)*3;p.set(v.subarray(q,q+3),j);nn.set(n.subarray(q,q+3),j);arr[i-k]=i-k}this.upload({v:p,f:arr,n:nn,col:r.color,region:r});}continue}
      idx=Uint16Array.from(f)}m.f=idx;this.upload(m);
    }else{this.models.push(m)}
   }if(fit)this.fit();else this.schedule();return skipped;
@@ -397,7 +431,7 @@ if(typeof module!=='undefined')module.exports=AtlasRenderer;
 /* Local export: labeled TIFF, measurements, OBJ+MTL, ZIP (uncompressed). */
 const AtlasExport=(()=>{
  const enc=new TextEncoder(),csvEsc=x=>'"'+String(x??'').replaceAll('"','""')+'"';
- function csv(channels,calibrated){const header=['channel','region_id','cell_name','nucleus_id','parent_id','mitotic_phase','phase_source','label_color','x_px','y_px','z_index','x_um','y_um','z_um','volume_voxels','volume_um3','touches_image_boundary'];const lines=[header.join(',')];for(const c of channels){for(const r of c.regions.values()){const m=r.metrics;lines.push([c.index+1,r.id,r.name,r.track||'',r.parent||'',r.phase||'unknown',r.phaseSource||'', '#'+r.color.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join(''),...m.center.map(x=>x.toFixed(4)),...(calibrated?m.um.map(x=>x.toFixed(4)):['','','']),m.n,calibrated?m.volume.toFixed(5):'',m.edge].map(csvEsc).join(','))}}return '\uFEFF'+lines.join('\r\n')+'\r\n'}
+ function csv(channels,calibrated){const header=['channel','region_id','cell_name','nucleus_id','parent_id','mitotic_phase','phase_source','label_color','x_px','y_px','z_index','x_um','y_um','z_um','volume_voxels','volume_um3','touches_image_boundary','mask_manually_edited'];const lines=[header.join(',')];for(const c of channels){for(const r of c.regions.values()){const m=r.metrics;lines.push([c.index+1,r.id,r.name,r.track||'',r.parent||'',r.phase||'unknown',r.phaseSource||'', '#'+r.color.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join(''),...m.center.map(x=>x.toFixed(4)),...(calibrated?m.um.map(x=>x.toFixed(4)):['','','']),m.n,calibrated?m.volume.toFixed(5):'',m.edge,!!r.maskEdited].map(csvEsc).join(','))}}return '\uFEFF'+lines.join('\r\n')+'\r\n'}
  function obj(channels,spacing,depth,flip){const obj=['# Ciona 4D Atlas. one unit = micrometer if calibrated.','mtllib model.mtl'],mtl=[];let base=1;const fnum=x=>Number(x.toFixed(5));for(const c of channels)for(const r of c.regions.values()){const key='C'+(c.index+1)+'_R'+r.id,alias=r.name?('_'+r.name.replace(/[\s#\\\/]/g,'_').replace(/[\n\r]/g,'_')):'';obj.push('o '+key+alias,'usemtl '+key);mtl.push('newmtl '+key,'Kd '+r.color.map(fnum).join(' '),'Ka 0.12 0.12 0.12','Ks 0.12 0.12 0.12','Ns 20','');const v=r.mesh.v,f=r.mesh.f;for(let i=0;i<v.length;i+=3)obj.push('v '+fnum(v[i])+' '+fnum(v[i+1])+' '+fnum(flip?(depth-1)*spacing[2]-v[i+2]:v[i+2]));for(let i=0;i<f.length;i+=3)obj.push('f '+(base+f[i])+' '+(base+f[i+(flip?2:1)])+' '+(base+f[i+(flip?1:2)]));base+=v.length/3}return{obj:obj.join('\n')+'\n',mtl:mtl.join('\n')+'\n'}}
  // TIFF, unsigned 16-bit mask IDs, one strip per Z page, ImageJ metadata.
  function labelTiff(labels,W,H,D,spacing,calibrated){
@@ -433,7 +467,7 @@ const AtlasTrack=(()=>{
  const rgb=s=>{if(!/^#[0-9a-f]{6}$/i.test(s))throw Error('色の形式が不正です。');return[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)/255)};
  function collect(frames){
   const a=[];for(let t=0;t<frames.length;t++){const f=frames[t];if(!f?.dataset)continue;for(const c of f.channels||[])if(c.result)for(const r of c.result.regions.values()){
-   const m=r.metrics;a.push({frame:t,channel:c.index,id:r.id,track:r.track||0,parent:r.parent||0,center:[m.um[0],-m.um[1],m.um[2]],voxel:m.center.slice(),radius:Math.cbrt(3*m.volume/(4*Math.PI)),volume:m.volume,n:m.n,calibrated:f.calibrated,name:r.name||'',phase:r.phase||'unknown',phaseSource:r.phaseSource||'',color:r.color,region:r});
+   const m=r.metrics;a.push({frame:t,channel:c.index,id:r.id,track:r.track||0,parent:r.parent||0,center:[m.um[0],-m.um[1],m.um[2]],voxel:m.center.slice(),radius:Math.cbrt(3*m.volume/(4*Math.PI)),volume:m.volume,n:m.n,calibrated:f.calibrated,name:r.name||'',phase:r.phase||'unknown',phaseSource:r.phaseSource||'',color:r.color,maskEdited:!!r.maskEdited,region:r});
   }}return a;
  }
  function validate(obs){
@@ -504,9 +538,9 @@ const AtlasTrack=(()=>{
   const smooth=[];for(let t=0;t<frames.length;t++){const a=byFrame[t].map(({vertices,faces,...o})=>o),b=byFrame[t+1]?.map(({vertices,faces,...o})=>o);const steps=b?12:1;
    for(let k=0;k<steps;k++){const u=k/12;smooth.push({time:t+u,objects:sample(a,b,u).map(o=>({key:o.key,track:o.track,parent:o.parent,name:o.name,center:o.center,radius:o.radius,color:o.color}))})}
   }
-  return{version:'0.3.1',interval_minutes:minutes,coordinate_units:frames.every(f=>f.calibrated)?'micrometer':'provisional (do not quantify)',flip_z:flip,frames:frames.map((f,t)=>({index:t,time_minutes:t*minutes,source:f.dataset.name,shape:[f.dataset.width,f.dataset.height,f.dataset.depth],spacing:f.spacing,calibrated:f.calibrated,observations:byFrame[t]})),smooth,incomplete_divisions:validation.incomplete,interpolation_notice:'Smooth proxy spheres are schematic; division timing is not measured. Only manually linked identities are interpolated.'};
+  return{version:'0.4.0',interval_minutes:minutes,coordinate_units:frames.every(f=>f.calibrated)?'micrometer':'provisional (do not quantify)',flip_z:flip,frames:frames.map((f,t)=>({index:t,time_minutes:t*minutes,source:f.dataset.name,shape:[f.dataset.width,f.dataset.height,f.dataset.depth],spacing:f.spacing,calibrated:f.calibrated,observations:byFrame[t]})),smooth,incomplete_divisions:validation.incomplete,interpolation_notice:'Smooth proxy spheres are schematic; division timing is not measured. Only manually linked identities are interpolated.'};
  }
- function csv(frames,minutes,visible=null,cellId=null){const o=collect(frames).filter(o=>!visible||visible.includes(o.channel)),esc=x=>'"'+String(x??'').replaceAll('"','""')+'"',cols=['time_index','time_min','channel','region_id','nucleus_id','parent_id','cell_name','mitotic_phase','phase_source','defined_cell_id','x_px','y_px','z_index','x_um','y_um','z_um','voxels','volume_um3','color','movement_from_previous_um'];const v=validate(o),rows=o.map(r=>{const prev=r.track?v.byT.get((r.frame-1)+':'+(r.parent||r.track)):null,dis=prev&&prev.calibrated&&r.calibrated&&prev.channel===r.channel?distance(prev,r).toFixed(5):'';return[r.frame,r.frame*minutes,r.channel+1,r.id,r.track||'',r.parent||'',r.name,r.phase,r.phaseSource,cellId?cellId(r):'',...r.voxel,...(r.calibrated?[r.center[0],-r.center[1],r.center[2]]:['','','']),r.n,r.calibrated?r.volume:'',hex(r.color),dis].map(esc).join(',')});return '\uFEFF'+[cols.join(','),...rows].join('\r\n')+'\r\n'}
+ function csv(frames,minutes,visible=null,cellId=null,sampleType='unknown'){const o=collect(frames).filter(o=>!visible||visible.includes(o.channel)),esc=x=>'"'+String(x??'').replaceAll('"','""')+'"',cols=['time_index','time_min','channel','region_id','nucleus_id','parent_id','cell_name','mitotic_phase','phase_source','defined_cell_id','x_px','y_px','z_index','x_um','y_um','z_um','voxels','volume_um3','color','movement_from_previous_um','mask_manually_edited','sample_type','correspondence_position_difference_um'];const v=validate(o),rows=o.map(r=>{const prev=r.track?v.byT.get((r.frame-1)+':'+(r.parent||r.track)):null,dis=prev&&prev.calibrated&&r.calibrated&&prev.channel===r.channel?distance(prev,r).toFixed(5):'';return[r.frame,r.frame*minutes,r.channel+1,r.id,r.track||'',r.parent||'',r.name,r.phase,r.phaseSource,cellId?cellId(r):'',...r.voxel,...(r.calibrated?[r.center[0],-r.center[1],r.center[2]]:['','','']),r.n,r.calibrated?r.volume:'',hex(r.color),sampleType==='live'?dis:'',r.maskEdited,sampleType,dis].map(esc).join(',')});return '\uFEFF'+[cols.join(','),...rows].join('\r\n')+'\r\n'}
  return{key,label,distance,hex,rgb,validId,collect,validate,nextId,checkAssign,sample,sphere,serialize,csv};
 })();
 if(typeof module!=='undefined')module.exports=AtlasTrack;
@@ -667,7 +701,7 @@ const AtlasMitosis=(()=>{
    f.cell_counts=[...new Set(a.map(o=>o.channel))].map(c=>({channel:c+1,...counts(model,a,f.index,c)}));
    const steps=b?12:1;for(let k=0;k<steps;k++){const t=f.index+k/12;corrected.push({time:t,objects:sample(a,b,k/12,model,t).map(o=>({key:o.key,track:o.track,parent:o.parent,name:o.name,center:o.center,radius:o.radius,color:o.color,axis:o.axis,axial:o.axial,phase:o.phase,phaseSource:o.phaseSource,cell_id:o.cell_id}))})}
   }
-  data.version='0.3.1';data.mitosis_settings=model.cfg;data.divisions=model.events.map(({parent,first,childIds,release,basis,conflict,channel})=>({parent,first_daughter_frame:first,daughters:childIds,two_cell_frame:release,basis,conflict,channel:channel+1}));
+  data.version='0.4.0';data.mitosis_settings=model.cfg;data.divisions=model.events.map(({parent,first,childIds,release,basis,conflict,channel})=>({parent,first_daughter_frame:first,daughters:childIds,two_cell_frame:release,basis,conflict,channel:channel+1}));
   data.phase_warnings=model.warnings;data.phase_corrected=corrected;data.interpolation_notice='Measured meshes, basic sphere interpolation, and phase-dependent ellipsoid proxies are separate. The latter are schematic and do not reconstruct chromosome positions or measure division timing. Cell IDs are user-defined counting conventions.';
   return {data,model};
  }
@@ -683,9 +717,9 @@ if(typeof module!=='undefined')module.exports=AtlasMitosis;
 /* Editable local project: annotations and exact label voxels, no raw fluorescence pixels. */
 const AtlasProject=(()=>{
  function runs(vox){const sorted=vox.slice();sorted.sort();const out=[];let start=-1,last=-2;for(const v of sorted){if(v===last+1){last=v;continue}if(start>=0)out.push(start,last-start+1);start=last=v}if(start>=0)out.push(start,last-start+1);return out}
- function pack(frames,minutes,aligned,flip,shared,mitosis=null){
+ function pack(frames,minutes,aligned,flip,shared,mitosis=null,sampleType='unknown'){
   if(!frames.length||frames.some(f=>!f.dataset))throw Error('保存前にすべての時点を読み込んでください。');
-  return{format:'Ciona4DAtlasProject',version:2,mitosis,interval_minutes:minutes,aligned,flip_z:flip,shared_spacing:shared,frames:frames.map(f=>({name:f.name,size:f.file?.size??null,shape:[f.dataset.width,f.dataset.height,f.dataset.depth,f.channels.length],spacing:f.spacing,calibrated:f.calibrated,calInputs:f.calInputs,manualC:f.manualC,manualOrder:f.manualOrder,channels:f.channels.map(c=>({settings:c.settings,visible:c.visible,cfg:c.result?.cfg||c.settings,next_id:c.result?.nextId||1,regions:c.result?[...c.result.regions.values()].map(r=>({id:r.id,name:r.name,track:r.track||0,parent:r.parent||0,phase:r.phase||'unknown',phaseSource:r.phaseSource||'',color:r.color,runs:runs(r.vox)})):null}))}))}
+  return{format:'Ciona4DAtlasProject',version:2,mitosis,sample_type:sampleType,interval_minutes:minutes,aligned,flip_z:flip,shared_spacing:shared,frames:frames.map(f=>({name:f.name,size:f.file?.size??null,shape:[f.dataset.width,f.dataset.height,f.dataset.depth,f.channels.length],spacing:f.spacing,calibrated:f.calibrated,calInputs:f.calInputs,manualC:f.manualC,manualOrder:f.manualOrder,channels:f.channels.map(c=>({settings:c.settings,visible:c.visible,cfg:c.result?.cfg||c.settings,next_id:c.result?.nextId||1,regions:c.result?[...c.result.regions.values()].map(r=>({id:r.id,name:r.name,track:r.track||0,parent:r.parent||0,phase:r.phase||'unknown',phaseSource:r.phaseSource||'',color:r.color,maskEdited:!!r.maskEdited,runs:runs(r.vox)})):null}))}))}
  }
  const goodSpacing=s=>Array.isArray(s)&&s.length===3&&s.every(v=>Number.isFinite(v)&&v>0&&v<=1000);
  const validCfg=s=>s&&['threshold','sigmaXY','sigmaZ','minVox','split','seedGap'].every(k=>Number.isFinite(s[k]))&&s.sigmaXY>=0&&s.sigmaXY<=8&&s.sigmaZ>=0&&s.sigmaZ<=4&&Number.isInteger(s.minVox)&&s.minVox>=1&&s.minVox<=1e6&&[0,1,2].includes(s.split)&&s.seedGap>0&&s.seedGap<=10000;
@@ -703,7 +737,7 @@ const AtlasProject=(()=>{
    if(!Number.isInteger(r.id)||r.id<1||r.id>1e9||regions.has(r.id)||!Array.isArray(r.runs)||!r.runs.length||r.runs.length%2||!Array.isArray(r.color)||r.color.length!==3||!r.color.every(v=>Number.isFinite(v)&&v>=0&&v<=1))throw Error('保存した領域が不正です。');
    let len=0,prior=-1;for(let j=0;j<r.runs.length;j+=2){const [p,n]=[r.runs[j],r.runs[j+1]];if(!Number.isInteger(p)||!Number.isInteger(n)||p<0||p<=prior||n<=0||p+n>N)throw Error('ラベルボクセル座標が不正です。');prior=p+n-1;len+=n}
    const vox=new Uint32Array(len);let at=0;for(let j=0;j<r.runs.length;j+=2){const p=r.runs[j],n=r.runs[j+1];for(let k=p;k<p+n;k++){if(labels[k])throw Error('保存領域が重なっています。');labels[k]=r.id;vox[at++]=k}}
-   const mesh=Core.makeRegion(vox,W,H,D,spacing);regions.set(r.id,{id:r.id,...mesh,name:String(r.name||'').slice(0,120),track:Number(r.track)||0,parent:Number(r.parent)||0,phase:['unknown','interphase','prophase','metaphase','anaphase','telophase'].includes(r.phase)?r.phase:'unknown',phaseSource:['manual','auto'].includes(r.phaseSource)?r.phaseSource:'',color:r.color.slice()});nextId=Math.max(nextId,r.id+1);
+   const mesh=Core.makeRegion(vox,W,H,D,spacing);regions.set(r.id,{id:r.id,...mesh,name:String(r.name||'').slice(0,120),track:Number(r.track)||0,parent:Number(r.parent)||0,phase:['unknown','interphase','prophase','metaphase','anaphase','telophase'].includes(r.phase)?r.phase:'unknown',phaseSource:['manual','auto'].includes(r.phaseSource)?r.phaseSource:'',color:r.color.slice(),maskEdited:!!r.maskEdited});nextId=Math.max(nextId,r.id+1);
    if(regions.size%8===0)await new Promise(r=>setTimeout(r,0));
   }
   return{regions,labels,nextId:Math.max(nextId,Number.isInteger(c.next_id)?c.next_id:1),history:[],cfg:{...c.cfg}};
@@ -711,6 +745,153 @@ const AtlasProject=(()=>{
  return{runs,pack,checkHeader,restore};
 })();
 if(typeof module!=='undefined')module.exports=AtlasProject;
+
+/* Sparse, reversible voxel editing. Source intensities never change. */
+const AtlasEdit=(()=>{
+ const MAX_CHANGES=1000000,MAX_HISTORY=20;
+ function create(result,id=0){
+  const region=id?result.regions.get(id):null;
+  if(id&&!region)throw Error('編集する領域が見つかりません。');
+  return{result,id,region,changes:new Map(),delta:0,history:[],stroke:null,skipped:0};
+ }
+ const original=(d,p)=>d.id!==0&&d.result.labels[p]===d.id;
+ const inside=(d,p)=>d.changes.has(p)?d.changes.get(p):original(d,p);
+ const size=d=>(d.region?.vox.length||0)+d.delta;
+ function set(d,p,wanted,remember=true){
+  const labels=d.result.labels;if(p<0||p>=labels.length)return;
+  if(wanted&&labels[p]&&labels[p]!==d.id){d.skipped++;return}
+  const before=inside(d,p);if(before===wanted)return;
+  const initial=original(d,p);
+  if(wanted!==initial&&!d.changes.has(p)&&d.changes.size>=MAX_CHANGES)throw Error('未確定の変更が100万voxelに達しました。いったん適用してください。');
+  if(remember&&d.stroke&&!d.stroke.has(p))d.stroke.set(p,before);
+  if(wanted===initial)d.changes.delete(p);else d.changes.set(p,wanted);
+  d.delta+=wanted?1:-1;
+ }
+ function begin(d){d.stroke=new Map();d.skipped=0}
+ function end(d){if(d.stroke?.size){d.history.push(d.stroke);if(d.history.length>MAX_HISTORY)d.history.shift()}d.stroke=null}
+ function undo(d){const h=d.history.pop();if(!h)return;for(const [p,v] of h)set(d,p,v,false)}
+ function stamp(d,x,y,z,r,rz,W,H,D,add){
+  const cx=Math.floor(x),cy=Math.floor(y),wh=W*H;
+  if(cx<0||cy<0||cx>=W||cy>=H)return;
+  for(let zz=Math.max(0,z-rz);zz<=Math.min(D-1,z+rz);zz++){
+   // Z=0 is a disk on this slice. Otherwise a voxel-space ellipsoid.
+   const k=rz?((zz-z)/(rz+.5))**2:0,rr=r*r*(1-k);if(rr<0)continue;
+   const rr1=Math.sqrt(rr);
+   for(let yy=Math.max(0,Math.ceil(cy-rr1));yy<=Math.min(H-1,Math.floor(cy+rr1));yy++)
+    for(let xx=Math.max(0,Math.ceil(cx-rr1));xx<=Math.min(W-1,Math.floor(cx+rr1));xx++)
+     if((xx-cx)**2+(yy-cy)**2<=rr+1e-6)set(d,zz*wh+yy*W+xx,add)
+  }
+ }
+ function line(d,a,b,z,r,rz,W,H,D,add){
+  const steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/Math.max(.6,r*.4)));
+  for(let i=0;i<=steps;i++)stamp(d,a[0]+(b[0]-a[0])*i/steps,a[1]+(b[1]-a[1])*i/steps,z,r,rz,W,H,D,add)
+ }
+ function voxels(d){
+  const n=size(d);if(n<=0)return new Uint32Array();
+  const a=new Uint32Array(n);let k=0;
+  if(d.region)for(const p of d.region.vox)if(inside(d,p))a[k++]=p;
+  for(const [p,v] of d.changes)if(v&&!original(d,p))a[k++]=p;
+  if(k!==n)throw Error('編集マスクの整合性エラー');return a;
+ }
+ return{create,inside,size,begin,end,undo,stamp,line,voxels};
+})();
+if(typeof module!=='undefined')module.exports=AtlasEdit;
+
+/* Exploratory correspondence ranking; scores are heuristic, not probabilities. */
+const AtlasSuggest=(()=>{
+ const clip=x=>Math.max(0,Math.min(1,x)),dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+ const ratioSim=(a,b)=>Math.exp(-Math.abs(Math.log(Math.max(a,1e-9)/Math.max(b,1e-9))));
+ function eigvalues(a){
+  for(let n=0;n<16;n++){let p=0,q=1;for(const [i,j] of [[0,2],[1,2]])if(Math.abs(a[i][j])>Math.abs(a[p][q]))[p,q]=[i,j];const v=a[p][q];if(Math.abs(v)<1e-10)break;
+   const t=.5*Math.atan2(2*v,a[q][q]-a[p][p]),c=Math.cos(t),s=Math.sin(t),pp=a[p][p],qq=a[q][q];
+   for(let i=0;i<3;i++)if(i!==p&&i!==q){const x=a[i][p],y=a[i][q];a[i][p]=a[p][i]=c*x-s*y;a[i][q]=a[q][i]=s*x+c*y}
+   a[p][p]=c*c*pp-2*c*s*v+s*s*qq;a[q][q]=s*s*pp+2*c*s*v+c*c*qq;a[p][q]=a[q][p]=0;
+  }return a.map((row,i)=>Math.sqrt(Math.max(1e-12,row[i]))).sort((a,b)=>b-a);
+ }
+ function basic(r,context){
+  const center=context.physical?r.metrics.um:r.metrics.center,volume=context.physical?r.metrics.volume:r.metrics.n;
+  return{r,center,volume,radius:Math.cbrt(3*volume/(4*Math.PI))};
+ }
+ function features(item,context,items,opts){
+  const {r,center}=item,W=context.W,H=context.H,wh=W*H,sp=context.physical?context.spacing:[1,1,1],stride=Math.max(1,Math.ceil(r.vox.length/4096)),cov=Array.from({length:3},()=>[0,0,0]);let samples=0,signal=0,signalN=0;
+  // Deterministic evenly spaced samples, centered on the exact voxel centroid.
+  for(let j=0;j<r.vox.length;j+=stride){const p=r.vox[j],z=Math.floor(p/wh),y=Math.floor((p%wh)/W),x=p%W,v=[x*sp[0]-center[0],y*sp[1]-center[1],z*sp[2]-center[2]];for(let a=0;a<3;a++)for(let b=a;b<3;b++)cov[a][b]+=v[a]*v[b];if(opts.intensity&&Number.isFinite(context.raw[p])){signal+=clip((context.raw[p]-context.stats.min)/Math.max(context.stats.display-context.stats.min,1e-9));signalN++}samples++}
+  for(let a=0;a<3;a++)for(let b=a;b<3;b++)cov[b][a]=cov[a][b]/Math.max(samples,1),cov[a][b]=cov[b][a];
+  // Principal-axis ratios are rotationally invariant (sampling is approximate).
+  const ev=eigvalues(cov),axis=ev.slice(1).map(x=>x/Math.max(ev[0],1e-9)),neighbor=[];
+  for(const x of items)if(x!==item){const d=dist(x.center,center);if(neighbor.length<3||d<neighbor.at(-1)){neighbor.push(d);neighbor.sort((a,b)=>a-b);if(neighbor.length>3)neighbor.pop()}}
+  return{...item,axis,signal:opts.intensity&&signalN?signal/signalN:null,neighbor};
+ }
+ function compare(q,p,opts,division=false){
+  const distance=opts.aligned?dist(q.center,p.center):null,volumeRatio=q.volume/Math.max(p.volume,1e-9),volume=ratioSim(volumeRatio,division ? .5 : 1);
+  const shape=q.axis.reduce((sum,x,i)=>sum+Math.exp(-2*Math.abs(x-p.axis[i])),0)/2;
+  const intensity=opts.intensity&&q.signal!==null&&p.signal!==null?Math.exp(-3*Math.abs(q.signal-p.signal)):null;
+  const n=Math.min(q.neighbor.length,p.neighbor.length),neighbor=n?Array.from({length:n},(_,i)=>ratioSim(q.neighbor[i],p.neighbor[i])).reduce((s,x)=>s+x,0)/n:null;
+  const position=distance===null?null:Math.exp(-distance/(Math.max(1e-9,(q.radius+p.radius)*1.6)));
+  const parts=[[position,.40],[volume,.25],[shape,.18],[intensity,.07],[neighbor,.10]].filter(([x])=>x!==null);
+  return{score:parts.reduce((s,[v,w])=>s+v*w,0)/parts.reduce((s,[v,w])=>s+w,0),distance,volumeRatio,shape,intensity,neighbor};
+ }
+ function rank(current,previous,selected,opts){
+  const now=current.regions.map(r=>basic(r,current)),prior=previous.regions.map(r=>basic(r,previous)),target=now.find(x=>x.r.id===selected);
+  if(!target)return{same:[],daughter:[],shortlisted:false,total:0};
+  const numbered=prior.filter(p=>p.r.track),coarse=p=>{
+   const vol=Math.max(ratioSim(target.volume,p.volume),ratioSim(target.volume,p.volume*.5));
+   return opts.aligned ? .65*Math.exp(-dist(target.center,p.center)/Math.max((target.radius+p.radius)*2,1e-9))+.35*vol:vol;
+  },short=numbered.map(p=>({p,s:coarse(p)})).sort((a,b)=>b.s-a.s||a.p.r.track-b.p.r.track).slice(0,80);
+  const q=features(target,current,now,opts),same=[],daughter=[];
+  for(const {p} of short){const f=features(p,previous,prior,opts),id=p.r.track,other=now.find(x=>x!==target&&x.r.track===id),children=now.filter(x=>x!==target&&x.r.parent===id);
+   // Do not suggest an already occupied identity or a contradictory third daughter.
+   if(!other&&!children.length)same.push({id,name:p.r.name||'',...compare(q,f,opts)});
+   if(!other&&children.length<2){
+    let best=null;const base=compare(q,f,opts,true);
+    if(opts.aligned)for(const sister of now){if(sister===target||sister.r.track&&sister.r.parent!==id)continue;
+     const total=target.volume+sister.volume,v=ratioSim(total,p.volume),separation=dist(target.center,sister.center),mid=target.center.map((x,i)=>(x*target.volume+sister.center[i]*sister.volume)/total),midScore=Math.exp(-dist(mid,p.center)/Math.max(2*p.radius,1e-9)),sepScore=Math.exp(-separation/Math.max(4*p.radius,1e-9)),s=(.6*v+.25*midScore+.15*sepScore);
+     if(separation<=6*p.radius&&s>=.4&&(!best||s>best.score))best={id:sister.r.id,track:sister.r.track||0,score:s,combinedRatio:total/p.volume};
+    }
+    daughter.push({id,name:p.r.name||'',...base,score:best ? .8*base.score+.2*best.score : base.score,sister:best});
+   }
+  }
+  for(const a of [same,daughter])a.sort((a,b)=>b.score-a.score||a.id-b.id);
+  return{same:same.slice(0,4),daughter:daughter.slice(0,4),shortlisted:numbered.length>short.length,total:numbered.length};
+ }
+ return{rank,features,compare};
+})();
+if(typeof module!=='undefined')module.exports=AtlasSuggest;
+
+/* Layout of registered observations, with distinct division and gap links. */
+const AtlasLineage=(()=>{
+ const key=o=>o.frame+':'+o.channel+':'+o.id;
+ function layout(obs,frameCount,minutes,currentChannel=null){
+  const all=obs.filter(o=>currentChannel===null||o.channel===currentChannel),registered=all.filter(o=>o.track>0),tracks=new Map();
+  for(const o of registered){const k=o.channel+':'+o.track;if(!tracks.has(k))tracks.set(k,[]);tracks.get(k).push(o)}
+  for(const a of tracks.values())a.sort((x,y)=>x.frame-y.frame||x.id-y.id);
+  const childMap=new Map(),parentMap=new Map();
+  for(const [id,a] of tracks){const p=a[0].parent,k=a[0].channel+':'+p;if(p&&k!==id&&tracks.has(k)){parentMap.set(id,k);const list=childMap.get(k)||[];list.push(id);childMap.set(k,list)}}
+  const cmp=(a,b)=>tracks.get(a)[0].frame-tracks.get(b)[0].frame||tracks.get(a)[0].track-tracks.get(b)[0].track;
+  const order=[],seen=new Set(),visit=x=>{if(seen.has(x))return;seen.add(x);order.push(x);for(const t of (childMap.get(x)||[]).sort(cmp))visit(t)};
+  for(const t of [...tracks.keys()].filter(k=>!parentMap.has(k)).sort(cmp))visit(t);
+  for(const t of [...tracks.keys()].sort(cmp))visit(t);
+  const left=156,dx=112,dy=42,top=61,nodes=[],lanes=[],edges=[],lookup=new Map(),timeObs=new Map();
+  order.forEach((k,i)=>{
+   const a=tracks.get(k),o=a[0],y=top+i*dy;lanes.push({y,name:'C'+(o.channel+1)+' · N'+o.track+(o.name?' '+o.name:'')});
+   for(const x of a){const node={o:x,key:key(x),x:left+x.frame*dx,y};nodes.push(node);lookup.set(node.key,node);const tk=x.channel+':'+x.track+':'+x.frame;if(!timeObs.has(tk))timeObs.set(tk,node)}
+   for(let i=1;i<a.length;i++){const from=lookup.get(key(a[i-1])),to=lookup.get(key(a[i]));if(to.o.frame>from.o.frame)edges.push({from,to,type:to.o.frame-from.o.frame===1?'same':'gap'})}
+  });
+  for(const node of nodes)if(node.o.parent){const o=node.o,from=timeObs.get(o.channel+':'+o.parent+':'+(o.frame-1));if(from)edges.push({from,to:node,type:'division'})}
+  return{width:Math.max(360,left+Math.max(0,frameCount-1)*dx+88),height:Math.max(100,top+order.length*dy+8),axes:Array.from({length:frameCount},(_,i)=>({x:left+i*dx,t:i,minutes:Number((i*minutes).toFixed(2))})),nodes,edges,lanes,unregistered:all.length-registered.length};
+ }
+ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&apos;");
+ function svg(g){
+  const a=['<svg xmlns="http://www.w3.org/2000/svg" width="'+g.width+'" height="'+g.height+'" viewBox="0 0 '+g.width+' '+g.height+'" font-family="sans-serif" font-size="11">','<rect width="100%" height="100%" fill="white"/>'];
+  for(const t of g.axes)a.push('<text x="'+t.x+'" y="22" text-anchor="middle" fill="#334155">T'+t.t+' · '+t.minutes+' min</text>');
+  for(const l of g.lanes)a.push('<text x="7" y="'+(l.y+4)+'" fill="#334155">'+esc(l.name.length>24?l.name.slice(0,22)+'…':l.name)+'</text>');
+  for(const e of g.edges)a.push('<line x1="'+e.from.x+'" y1="'+e.from.y+'" x2="'+e.to.x+'" y2="'+e.to.y+'" stroke="'+(e.type==='division'?'#16817e':'#74838f')+'" stroke-width="1.7" '+(e.type==='gap'?'stroke-dasharray="4 4"':'')+'/>');
+  for(const n of g.nodes){const name='N'+n.o.track+(n.o.name?' '+n.o.name:''),color='#'+n.o.color.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('');a.push('<g><title>'+esc(name+' / T'+n.o.frame)+'</title><rect x="'+(n.x-46)+'" y="'+(n.y-11)+'" width="92" height="22" rx="5" fill="white" stroke="'+color+'" stroke-width="2"/><text x="'+n.x+'" y="'+(n.y+4)+'" text-anchor="middle" fill="#15212b">'+esc(name.length>14?name.slice(0,12)+'…':name)+'</text></g>')}
+  return a.join('\n')+'\n</svg>';
+ }
+ return{key,layout,svg};
+})();
+if(typeof module!=='undefined')module.exports=AtlasLineage;
 
 </script>
 <script type="text/plain" id="worker-code">
@@ -794,6 +975,7 @@ self.onmessage=e=>{
  const t=e.data;try{let out,last=0;const progress=(p,msg)=>{const now=performance.now();if(now-last>100||p===1){self.postMessage({progress:p,msg});last=now}};
  if(t.action==='segment')out=Core.segment(t.input,t.W,t.H,t.D,t.spacing,t.cfg,progress);
  else if(t.action==='split'){const parts=Core.split(t.vox,t.a,t.b,t.W,t.H,t.spacing);out={regions:parts.map(v=>Core.makeRegion(v,t.W,t.H,t.D,t.spacing))}}
+ else if(t.action==='mask'){out={regions:[Core.makeRegion(t.vox,t.W,t.H,t.D,t.spacing)]}}
  else if(t.action==='merge'){const v=new Uint32Array(t.voxA.length+t.voxB.length);v.set(t.voxA);v.set(t.voxB,t.voxA.length);out={regions:[Core.makeRegion(v,t.W,t.H,t.D,t.spacing)]}}
  else throw Error('不明な処理');
  const tr=[];if(out.labels)tr.push(out.labels.buffer);for(const r of out.regions)tr.push(r.vox.buffer,r.mesh.v.buffer,r.mesh.f.buffer);self.postMessage({result:out},tr);
@@ -1159,7 +1341,7 @@ function error(msg){$('error').textContent=msg;$('error').hidden=!msg}
 function status(msg){$('edit-status').textContent=msg}
 function progress(p,msg,cancel=false){$('progress-wrap').hidden=false;$('progress').value=Math.max(0,Math.min(1,p));$('progress-label').textContent=msg;$('cancel-task').hidden=!cancel}
 function hideProgress(){$('progress-wrap').hidden=true}
-function toggleBusy(on){busy=on;refreshControls();$('demo').disabled=on||playing||batching;$('time-demo').disabled=on||playing||batching;$('mitosis-demo').disabled=on||playing||batching;ui.file.disabled=on||playing||batching;ui.drop.classList.toggle('disabled',on)}
+function toggleBusy(on){busy=on;refreshControls();$('demo').disabled=on||playing||batching||!!draft;$('time-demo').disabled=on||playing||batching||!!draft;$('mitosis-demo').disabled=on||playing||batching||!!draft;ui.file.disabled=on||playing||batching||!!draft;ui.drop.classList.toggle('disabled',on||!!draft)}
 function refreshControls(){
  const have=!!dataset,can=have&&!busy&&!playing&&!batching,c=cur(),has=!!c?.result,picked=!!c?.result?.regions.has(selected);
  for(const id of allControlIds)$(id).disabled=!can;
@@ -1171,7 +1353,7 @@ function refreshControls(){
  $('zminus').disabled=!can||z===0;$('zplus').disabled=!can||z===D()-1;
  $('segment').textContent=has?'このチャンネルを再解析':'このチャンネルを解析';
  $('manual-layout').hidden=!dataset?.forceManual;
- for(const but of ['select','split','merge'])$('mode-'+but).classList.toggle('active',mode===but);refreshTrackControls();refreshTimeControls();
+ for(const but of ['select','split','merge'])$('mode-'+but).classList.toggle('active',mode===but);refreshTrackControls();refreshTimeControls();refreshBrushControls();
 }
 const renderer=new AtlasRenderer(ui.model,(zoom,pixelScale,modelCount)=>{
  $('zoom3d').value=zoom;$('zoom3dvalue').textContent=zoom.toFixed(1)+'×';$('model-empty').hidden=!!modelCount;
@@ -1182,8 +1364,8 @@ $('flipz').addEventListener('change',()=>renderer.setFlip($('flipz').checked));
 $('zoom3d').addEventListener('input',e=>renderer.setZoom(Number(e.target.value)));
 $('fit3d').addEventListener('click',()=>renderer.fit());$('reset3d').addEventListener('click',()=>renderer.reset());
 function clearSelection(){selected=0;seed=null;lastMarkers=[];$('cell-name').value=''}
-function hasEdits(){return channels.some(c=>c.result?.history.length||c.result&&[...c.result.regions.values()].some(r=>r.name||r.track||r.phaseSource))||frames.some(f=>f.channels?.some(c=>c.result?.history.length||c.result&&[...c.result.regions.values()].some(r=>r.name||r.track||r.phaseSource)))}
-function setMode(m){mode=m;seed=null;lastMarkers=[];status(m==='split'?'同じ領域内の1点目、次に2点目を指定してください。異なるZ断面でも指定できます。':m==='merge'?'同じチャンネルの2領域を順に選択してください。':'断面または一覧で領域を選択してください。');updateSlice();refreshControls()}
+function hasEdits(){return channels.some(c=>c.result?.history.length||c.result&&[...c.result.regions.values()].some(r=>r.name||r.track||r.phaseSource||r.maskEdited))||frames.some(f=>f.channels?.some(c=>c.result?.history.length||c.result&&[...c.result.regions.values()].some(r=>r.name||r.track||r.phaseSource||r.maskEdited)))}
+function setMode(m){if(draft||busy||playing||batching)return;mode=m;seed=null;lastMarkers=[];status(m==='split'?'同じ領域内の1点目、次に2点目を指定してください。異なるZ断面でも指定できます。':m==='merge'?'同じチャンネルの2領域を順に選択してください。':'断面または一覧で領域を選択してください。');updateSlice();refreshControls()}
 for(const m of ['select','split','merge'])$('mode-'+m).addEventListener('click',()=>setMode(m));
 $('cancel-seed').addEventListener('click',()=>{seed=null;lastMarkers=[];status('点の指定を取り消しました。');updateSlice();refreshControls()});
 function createChannels(arr){return arr.map((raw,index)=>{const stats=Tiff.stats(raw);return{index,raw,stats,visible:true,result:null,settings:{threshold:stats.threshold,sigmaXY:1.7,sigmaZ:.7,minVox:100,split:0,seedGap:2.1}}})}
@@ -1195,16 +1377,16 @@ function install(t,name){
 }
 function updateDatasetInfo(){$('dimensions').textContent=W()+' × '+H()+' px · '+D()+' Z · '+channels.length+' C · '+dataset.bits+' bit';$('format').textContent=dataset.type;$('load-note').textContent=(dataset.note||[]).join(' / ')}
 function updateChannelOptions(){ui.channel.replaceChildren();for(const c of channels){const o=document.createElement('option');o.value=c.index;o.textContent='Channel '+(c.index+1);ui.channel.append(o)}ui.channel.value=active}
-$('apply-layout').addEventListener('click',()=>{if(!dataset?.forceManual||busy)return;const C=Number($('manual-c').value),order=$('manual-order').value,total=dataset.originalDepth;if(!Number.isInteger(C)||C<1||total%C!==0){error('ページ数を割り切れるチャンネル数を指定してください。');return}
+$('apply-layout').addEventListener('click',()=>{if(!dataset?.forceManual||busy||draft)return;const C=Number($('manual-c').value),order=$('manual-order').value,total=dataset.originalDepth;if(!Number.isInteger(C)||C<1||total%C!==0){error('ページ数を割り切れるチャンネル数を指定してください。');return}
  if(channels.some(c=>c.result)&&!confirm('C/Zを再構成すると分割結果が消去されます。続けますか？'))return;
  const Z=total/C,N=W()*H(),raw=dataset.original,arr=Array.from({length:C},()=>new raw.constructor(Z*N));for(let i=0;i<total;i++){const c=order==='CZ'?i%C:Math.floor(i/Z),zi=order==='CZ'?Math.floor(i/C):i%Z;arr[c].set(raw.subarray(i*N,(i+1)*N),zi*N)}dataset.depth=Z;channels=createChannels(arr);active=0;z=Math.floor(Z/2);clearSelection();ui.z.max=Z-1;ui.z.value=z;updateDatasetInfo();updateChannelOptions();loadSettings();updateAll(true);status('C/Zを再構成しました。解析してください。');
 });
 ui.file.addEventListener('change',()=>{const files=Array.from(ui.file.files);ui.file.value='';openSeries(files,false)});
 for(const e of ['dragenter','dragover'])ui.drop.addEventListener(e,x=>{x.preventDefault();if(!busy)ui.drop.classList.add('drag')});
 for(const e of ['dragleave','drop'])ui.drop.addEventListener(e,x=>{x.preventDefault();ui.drop.classList.remove('drag')});
-ui.drop.addEventListener('drop',e=>{if(!busy&&e.dataTransfer.files.length)openSeries(Array.from(e.dataTransfer.files),false)});window.addEventListener('dragover',e=>{if(e.dataTransfer?.types?.includes('Files'))e.preventDefault()});window.addEventListener('drop',e=>{if(e.dataTransfer?.types?.includes('Files'))e.preventDefault()});
+ui.drop.addEventListener('drop',e=>{if(!busy&&!draft&&e.dataTransfer.files.length)openSeries(Array.from(e.dataTransfer.files),false)});window.addEventListener('dragover',e=>{if(e.dataTransfer?.types?.includes('Files'))e.preventDefault()});window.addEventListener('drop',e=>{if(e.dataTransfer?.types?.includes('Files'))e.preventDefault()});
 $('demo').addEventListener('click',async()=>{
- if(busy||playing||batching)return;if(pageMode!=='single')switchWorkspace('single');if(dataset&&hasEdits()&&!confirm('現在の時系列・編集を破棄して合成デモ画像を開きますか？'))return;resetMitosis();sharedSpacing=null;frames=[{name:'Synthetic_Demo'}];timeIndex=0;$('time-aligned').checked=false;
+ if(busy||playing||batching||draft)return;if(pageMode!=='single')switchWorkspace('single');if(dataset&&hasEdits()&&!confirm('現在の時系列・編集を破棄して合成デモ画像を開きますか？'))return;resetMitosis();sharedSpacing=null;frames=[{name:'Synthetic_Demo'}];timeIndex=0;$('time-aligned').checked=false;$('sample-type').value='unknown';
  error('');const width=144,height=132,depth=28,wh=width*height,a=new Uint16Array(wh*depth),b=new Uint16Array(a.length);
  let rand=12345;function noise(){rand=(1664525*rand+1013904223)>>>0;return rand/4294967296}
  const spots=[[45,51,10,8,8,4,1600],[57,53,11,7,7,4,1100],[91,45,15,8,8,4,1600],[82,84,16,7,7,3,1250],[40,89,19,6,6,3,650]],spotB=[[62,34,14,10,10,5,900],[93,83,12,11,9,5,1250],[37,75,9,6,11,3,800]];
@@ -1214,7 +1396,7 @@ $('demo').addEventListener('click',async()=>{
 });
 function setCalNote(){$('cal-note').textContent=calibrated?'校正値：'+spacing.map(v=>Number(v.toPrecision(5))).join(' / ')+' µm。体積は µm³ で出力。':'未確認：寸法は仮値 '+spacing.map(v=>Number(v.toPrecision(5))).join(' / ')+'。CSVのµm・µm³欄は空欄。'}
 $('apply-cal').addEventListener('click',()=>{
- if(!dataset||busy)return;const raw=[$('sx').value,$('sy').value,$('sz').value],vals=raw.map(v=>v===''?null:Number(v));
+ if(!dataset||busy||draft)return;const raw=[$('sx').value,$('sy').value,$('sz').value],vals=raw.map(v=>v===''?null:Number(v));
  if(vals.some(v=>v!==null&&(!Number.isFinite(v)||v<.0001||v>1000))){error('校正値は0.0001〜1000の正数を入力してください。');return}
  if($('cal-confirm').checked&&vals.some(v=>v===null)){error('校正確認には X・Y・Z すべての値が必要です。');return}
  const next=vals.map(v=>v??1),ratio=next.map((v,i)=>v/spacing[i]),seen=new Set();
@@ -1227,7 +1409,7 @@ function loadSettings(){const c=cur();if(!c)return;const s=c.settings,st=c.stats
  $('segment-note').textContent=c.result?'現在の領域 '+c.result.regions.size+' 個。設定変更は「再解析」で反映されます。':'閾値と連結成分に基づく分割。学習済みAIモデルは使用しません。';}
 $('threshold').addEventListener('input',()=>{$('threshold-num').value=Number(Number($('threshold').value).toPrecision(7))});
 $('threshold-num').addEventListener('input',()=>{$('threshold').value=$('threshold-num').value});
-ui.channel.addEventListener('change',()=>{if(busy||playing)return;active=Number(ui.channel.value);clearSelection();mode='select';loadSettings();status(cur().result?'領域を編集できます。':'未解析チャンネルです。条件を設定して解析してください。');updateAll(false)});
+ui.channel.addEventListener('change',()=>{if(busy||playing||draft)return;active=Number(ui.channel.value);clearSelection();mode='select';loadSettings();status(cur().result?'領域を編集できます。':'未解析チャンネルです。条件を設定して解析してください。');updateAll(false)});
 function cfgFromInputs(){const c={threshold:Number($('threshold-num').value),sigmaXY:Number($('sigma-xy').value),sigmaZ:Number($('sigma-z').value),minVox:Number($('minvox').value),split:Number($('auto-split').value),seedGap:Number($('seedgap').value)};if(Object.values(c).some(x=>!Number.isFinite(x))||c.sigmaXY<0||c.sigmaXY>8||c.sigmaZ<0||c.sigmaZ>4||!Number.isInteger(c.minVox)||c.minVox<1||c.minVox>1000000||c.seedGap<=0||c.seedGap>10000)throw Error('解析条件が範囲外です。');return c}
 function task(action,payload){
  const msg={action,...payload,W:W(),H:H(),D:D(),spacing:spacing.slice()};let url;
@@ -1242,9 +1424,9 @@ function task(action,payload){
   $('cancel-task').onclick=()=>{if(worker===w){finish();reject(Error('処理を中止しました。'))}};
  })
 }
-async function runSegment(initial=false){if(!dataset||busy)return;const c=cur();let cfg;
+async function runSegment(initial=false){if(!dataset||busy||draft)return;const c=cur();let cfg;
  try{cfg=cfgFromInputs()}catch(e){error(e.message);return}
- if(!initial&&c.result&&(c.result.history.length||[...c.result.regions.values()].some(r=>r.name||r.track||r.phaseSource))&&!confirm('再解析するとこのチャンネルの手動編集・核番号と対応付けが消去されます。続けますか？'))return;
+ if(!initial&&c.result&&(c.result.history.length||[...c.result.regions.values()].some(r=>r.name||r.track||r.phaseSource||r.maskEdited))&&!confirm('再解析するとこのチャンネルの手動編集・核番号と対応付けが消去されます。続けますか？'))return;
  c.settings=cfg;error('');toggleBusy(true);progress(0,'3D分割を開始',true);
  try{const out=await task('segment',{input:c.raw,cfg});const map=new Map(out.regions.map(r=>[r.id,{...r,name:'',color:color(c.index,r.id)}]));c.result={labels:out.labels,regions:map,nextId:out.nextId,history:[],cfg:{...cfg}};c.visible=true;clearSelection();mode='select';status(map.size?'解析完了：'+map.size+' 個の蛍光領域。断面で選択・分割できます。':'領域がありません。閾値または最小領域を下げてください。');updateAll(true);loadSettings()}
  catch(e){error(e.message);status('解析を完了できませんでした。以前の解析結果は保持されています。')}
@@ -1252,25 +1434,26 @@ async function runSegment(initial=false){if(!dataset||busy)return;const c=cur();
 }
 $('segment').addEventListener('click',()=>runSegment(false));
 function updateAll(fit){saveFrame();updateSlice();refresh3D(fit);refreshList();renderVisibility();refreshControls();refreshTimeline()}
-function refresh3D(fit){const list=[],labels=[],m=pageMode==='timeline'&&dataset?mitosisModel():null;for(const c of channels)if(c.visible&&c.result)for(const r of c.result.regions.values()){list.push(r);const o={frame:timeIndex,channel:c.index,id:r.id,track:r.track,parent:r.parent,phase:r.phase,phaseSource:r.phaseSource};labels.push({name:displayName(o,m,timeIndex),center:[r.metrics.um[0],-r.metrics.um[1],r.metrics.um[2]],color:r.color})}displayLabels=labels;renderer.setModels(list,fit);$('model-count').textContent=list.length+' 領域';$('model-note').textContent=(renderer.program?'':'WebGL未使用：表示が遅くなる場合があります。 ')+'ドラッグで回転・ピンチ／スクロールで拡大。'}
+function refresh3D(fit){const list=[],labels=[],m=pageMode==='timeline'&&dataset?mitosisModel():null;for(const c of channels)if(c.visible&&c.result)for(const r of c.result.regions.values()){list.push(r);const o={frame:timeIndex,channel:c.index,id:r.id,track:r.track,parent:r.parent,phase:r.phase,phaseSource:r.phaseSource};labels.push({name:displayName(o,m,timeIndex),region:r,channel:c.index,id:r.id,center:[r.metrics.um[0],-r.metrics.um[1],r.metrics.um[2]],color:r.color})}displayLabels=labels;renderer.setModels(list,fit);highlightSelected();$('model-count').textContent=list.length+' 領域';$('model-note').textContent=(renderer.program?'':'WebGL未使用：表示が遅くなる場合があります。 ')+'ドラッグで回転・ピンチ／スクロールで拡大。'}
 function renderVisibility(){const box=$('channel-visibility');box.replaceChildren();for(const c of channels){const lab=document.createElement('label'),check=document.createElement('input'),sw=document.createElement('span'),txt=document.createElement('span');lab.className='channel-chip';check.type='checkbox';check.checked=c.visible&&!!c.result;check.disabled=!c.result;sw.className='swatch';sw.style.background=css(color(c.index,1));txt.textContent='C'+(c.index+1)+(c.result?' ('+c.result.regions.size+')':' 未解析');check.addEventListener('change',()=>{c.visible=check.checked;refresh3D(true)});lab.append(check,sw,txt);box.append(lab)}}
-function selectRegion(id,jump=false){const r=cur()?.result?.regions.get(id);selected=r?id:0;if(jump&&r){z=Math.round(r.metrics.center[2]);ui.z.value=z;pan=[0,0];sliceZoom=1;ui.zoom.value=1}refreshList();updateSlice();refreshControls();if(pageMode==='timeline')refreshMitosisUI()}
+function selectRegion(id,jump=false){if(draft)return;const r=cur()?.result?.regions.get(id);selected=r?id:0;if(jump&&r){z=Math.round(r.metrics.center[2]);ui.z.value=z;pan=[0,0];sliceZoom=1;ui.zoom.value=1}refreshList();updateSlice();refreshControls();highlightSelected();if(pageMode==='timeline'){refreshMitosisUI();refreshLineageGraph()}}
 function refreshList(){
  const c=cur(),res=c?.result,body=$('region-rows');body.replaceChildren();rowDeleteButtons=[];$('region-count').textContent=res?res.regions.size+' 領域':'0 領域';const r=res?.regions.get(selected);$('selected-name').textContent=r?'C'+(active+1)+' · R'+r.id:'領域未選択';$('cell-name').value=r?.name||'';$('region-info').textContent=r?('中心 XYZ = '+r.metrics.center.map(v=>fmt(v,2)).join(', ')+' voxel ｜ '+(calibrated?fmt(r.metrics.volume)+' µm³':r.metrics.n+' voxel / 校正未確認')+(r.metrics.edge?' ｜ 画像端に接触':'') ): '一覧または断面で領域を選択。';
  refreshTrackEditor(r);if(!res||!res.regions.size){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=11;td.textContent='領域がありません';tr.append(td);body.append(tr);return}
- const m=pageMode==='timeline'&&dataset?mitosisModel():null;const frag=document.createDocumentFragment();for(const a of [...res.regions.values()].sort((a,b)=>a.id-b.id)){const tr=document.createElement('tr');tr.className='region-row'+(a.id===selected?' selected':'');tr.addEventListener('click',()=>{if(!busy&&!playing&&!batching){seed=null;selectRegion(a.id,true);status('領域 R'+a.id+' を選択しました。')}});
-  const td=document.createElement('td'),sw=document.createElement('span');sw.className='swatch';sw.style.background=css(a.color);td.append(sw,document.createTextNode('R'+a.id));tr.append(td);
+ const m=pageMode==='timeline'&&dataset?mitosisModel():null;const frag=document.createDocumentFragment();for(const a of [...res.regions.values()].sort((a,b)=>a.id-b.id)){const tr=document.createElement('tr');tr.className='region-row'+(a.id===selected?' selected':'');tr.addEventListener('click',()=>{if(!busy&&!playing&&!batching&&!draft){seed=null;selectRegion(a.id,true);status('領域 R'+a.id+' を選択しました。')}});
+  const td=document.createElement('td'),sw=document.createElement('span');sw.className='swatch';sw.style.background=css(a.color);td.append(sw,document.createTextNode('R'+a.id+(a.maskEdited?' ✎':'')));if(a.maskEdited)td.title='手動編集済みマスク';tr.append(td);
   const row=[a.track?'N'+a.track:'—',a.parent?'N'+a.parent:'—',a.phase&&a.phase!=='unknown'?AtlasMitosis.phaseLabel(a.phase,a.phaseSource):'—',m&&!m.invalid?AtlasMitosis.cellId(m,{frame:timeIndex,channel:active,id:a.id,track:a.track}):'—',a.name||'—',a.metrics.center.map(v=>fmt(v,1)).join(', '),a.metrics.n,calibrated?fmt(a.metrics.volume):'—',a.metrics.edge?'端':'—'];for(let i=0;i<row.length;i++){const td=document.createElement('td');td.textContent=row[i];if(i>=1&&i<=3)td.className='time-only';tr.append(td)}
-  const action=document.createElement('td'),del=document.createElement('button');del.type='button';del.className='button small danger';del.textContent='削除';del.setAttribute('aria-label','C'+(active+1)+' R'+a.id+' を削除');del.disabled=busy||playing||batching;del.addEventListener('click',e=>{e.stopPropagation();deleteRegion(a.id)});rowDeleteButtons.push(del);action.append(del);tr.append(action);frag.append(tr)
+  const action=document.createElement('td'),del=document.createElement('button');del.type='button';del.className='button small danger';del.textContent='削除';del.setAttribute('aria-label','C'+(active+1)+' R'+a.id+' を削除');del.disabled=busy||playing||batching;del.addEventListener('click',e=>{e.stopPropagation();deleteRegion(a.id)});rowDeleteButtons.push(del);
+  const edit=document.createElement('button');edit.type='button';edit.className='button small edit-row-button';edit.textContent='輪郭修正';edit.setAttribute('aria-label','C'+(active+1)+' R'+a.id+' の輪郭修正');edit.disabled=busy||playing||batching||!!draft;edit.addEventListener('click',e=>{e.stopPropagation();if(busy||playing||batching||draft)return;selectRegion(a.id,true);beginBrush(a.id);ui.slice.scrollIntoView?.({block:'center',behavior:'smooth'})});rowDeleteButtons.push(edit);action.append(del,edit);tr.append(action);frag.append(tr)
  }body.append(frag)
 }
 function transaction(old,added){const res=cur().result;for(const r of old){res.regions.delete(r.id);for(const p of r.vox)res.labels[p]=0}for(const r of added){res.regions.set(r.id,r);for(const p of r.vox)res.labels[p]=r.id}res.history.push({old,added:added.map(r=>r.id)});if(res.history.length>20)res.history.shift();selected=added[0]?.id||0;seed=null}
-function undoRegionEdit(){if(busy||playing||batching)return;const res=cur()?.result,h=res?.history.pop();if(!h)return;for(const id of h.added){const r=res.regions.get(id);if(r){for(const p of r.vox)res.labels[p]=0;res.regions.delete(id)}}for(const r of h.old){res.regions.set(r.id,r);for(const p of r.vox)res.labels[p]=r.id}selected=h.old[0]?.id||0;seed=null;lastMarkers=[];error('');status('直前の編集を取り消しました。');updateAll(false);$('region-info').textContent='直前の編集を取り消しました。 '+$('region-info').textContent}
+function undoRegionEdit(){if(busy||playing||batching||draft)return;const res=cur()?.result,h=res?.history.pop();if(!h)return;for(const id of h.added){const r=res.regions.get(id);if(r){for(const p of r.vox)res.labels[p]=0;res.regions.delete(id)}}for(const r of h.old){res.regions.set(r.id,r);for(const p of r.vox)res.labels[p]=r.id}selected=h.old[0]?.id||0;seed=null;lastMarkers=[];error('');status('直前の編集を取り消しました。');updateAll(false);$('region-info').textContent='直前の編集を取り消しました。 '+$('region-info').textContent}
 $('undo').addEventListener('click',undoRegionEdit);$('undo-region').addEventListener('click',undoRegionEdit);
-$('rename').addEventListener('click',()=>{const r=cur()?.result?.regions.get(selected);if(!r||busy)return;const name=$('cell-name').value.trim().slice(0,120);transaction([r],[{...r,name}]);status('細胞名を登録しました。');updateAll(false)});
+$('rename').addEventListener('click',()=>{const r=cur()?.result?.regions.get(selected);if(!r||busy||draft)return;const name=$('cell-name').value.trim().slice(0,120);transaction([r],[{...r,name}]);status('細胞名を登録しました。');updateAll(false)});
 // Deletion is a reversible mask edit, not a change to the source image.
 function deleteRegion(id){
- if(busy||playing||batching)return;
+ if(busy||playing||batching||draft)return;
  const res=cur()?.result,r=res?.regions.get(id);if(!r)return;
  const label='C'+(active+1)+' · R'+r.id+(r.track?'（N'+r.track+'）':'');
  transaction([r],[]);lastMarkers=[];mode='select';error('');
@@ -1280,26 +1463,27 @@ function deleteRegion(id){
 $('delete').addEventListener('click',()=>deleteRegion(selected));
 async function doSplit(r,a,b){if((r.track||r.phaseSource)&&!confirm('同じ画像内の分割では核番号・親子対応・分裂期を解除します。分割後に再登録してください。続けますか？'))return;const c=cur();toggleBusy(true);progress(0,'2点指定による3D Watershed',true);error('');try{const out=await task('split',{vox:r.vox,a,b}),[r1,r2]=out.regions;const id2=c.result.nextId++;
  if(r1.vox.length+r2.vox.length!==r.vox.length)throw Error('分割前後の体積が一致しません');
- transaction([r],[{...r1,id:r.id,name:r.name?r.name+'_A':'',color:A},{...r2,id:id2,name:r.name?r.name+'_B':'',color:B}]);lastMarkers=[[a,'A',A],[b,'B',B]];status('R'+r.id+' と R'+id2+' に分割：'+r1.metrics.n+' / '+r2.metrics.n+' voxels。'+(calibrated?' 体積 '+fmt(r1.metrics.volume)+' / '+fmt(r2.metrics.volume)+' µm³。':''));updateAll(false);
+ transaction([r],[{...r1,id:r.id,name:r.name?r.name+'_A':'',color:A,maskEdited:true},{...r2,id:id2,name:r.name?r.name+'_B':'',color:B,maskEdited:true}]);lastMarkers=[[a,'A',A],[b,'B',B]];status('R'+r.id+' と R'+id2+' に分割：'+r1.metrics.n+' / '+r2.metrics.n+' voxels。'+(calibrated?' 体積 '+fmt(r1.metrics.volume)+' / '+fmt(r2.metrics.volume)+' µm³。':''));updateAll(false);
  }catch(e){error(e.message);status('分割できませんでした。別の中心点を指定してください。');seed=null;lastMarkers=[];updateSlice()}finally{toggleBusy(false);hideProgress()}}
-async function doMerge(a,b){if((a.track||b.track||a.phaseSource||b.phaseSource)&&!confirm('結合する領域の核番号・対応・分裂期を解除します。続けますか？'))return;toggleBusy(true);progress(0,'2領域を結合',true);error('');try{const out=await task('merge',{voxA:a.vox,voxB:b.vox});const r=out.regions[0];transaction([a,b],[{...r,id:a.id,name:a.name||b.name,color:a.color}]);lastMarkers=[];status('R'+a.id+' と R'+b.id+' を結合しました。非接触領域も同一IDになります。');updateAll(false)}catch(e){error(e.message);seed=null}finally{toggleBusy(false);hideProgress()}}
+async function doMerge(a,b){if((a.track||b.track||a.phaseSource||b.phaseSource)&&!confirm('結合する領域の核番号・対応・分裂期を解除します。続けますか？'))return;toggleBusy(true);progress(0,'2領域を結合',true);error('');try{const out=await task('merge',{voxA:a.vox,voxB:b.vox});const r=out.regions[0];transaction([a,b],[{...r,id:a.id,name:a.name||b.name,color:a.color,maskEdited:true}]);lastMarkers=[];status('R'+a.id+' と R'+b.id+' を結合しました。非接触領域も同一IDになります。');updateAll(false)}catch(e){error(e.message);seed=null}finally{toggleBusy(false);hideProgress()}}
 function hitAt(x,y){const c=cur(),res=c?.result;if(!res||x<0||y<0||x>=W()||y>=H())return null;const base=z*W()*H(),px=Math.floor(x),py=Math.floor(y);let p=base+py*W()+px,id=res.labels[p];
  if(!id){let best=Infinity,q=-1;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=px+dx,Y=py+dy;if(X<0||X>=W()||Y<0||Y>=H())continue;const i=base+Y*W()+X,d=dx*dx+dy*dy;if(res.labels[i]&&d<best&&(!seed||mode!=='split'||res.labels[i]===seed.id)){q=i;best=d}}if(q>=0){p=q;id=res.labels[p]}}
  return id?{p,id}:null;
 }
-function choose(x,y){if(busy||playing||!cur()?.result)return;const h=hitAt(x,y);if(!h){status('検出領域内をクリックしてください。必要なら閾値を下げて再解析します。');return}const r=cur().result.regions.get(h.id);
+function choose(x,y){if(busy||playing||!cur()?.result)return;const h=hitAt(x,y);if(!h){if(mode==='select'){selectRegion(0);status('選択を解除しました。')}else status('検出領域内をクリックしてください。必要なら閾値を下げて再解析します。');return}const r=cur().result.regions.get(h.id);
  if(mode==='select'){selectRegion(h.id);status('領域 R'+h.id+' を選択しました。');return}
  if(!seed){seed=h;selected=h.id;lastMarkers=[];status(mode==='split'?'1点目 A を指定しました。同じ連結領域内の2点目 Bを指定してください。Zを移動できます。':'1つ目の領域 R'+h.id+' を指定しました。結合する別領域を選択してください。');updateSlice();refreshList();refreshControls();return}
  if(mode==='split'){if(h.id!==seed.id||h.p===seed.p){status('同じ領域内の異なる2点を指定してください。');return}doSplit(r,seed.p,h.p)}
  else if(mode==='merge'){if(h.id===seed.id){status('異なる領域を指定してください。');return}doMerge(cur().result.regions.get(seed.id),r)}
 }
-function setZ(v){if(!dataset)return;z=Math.max(0,Math.min(D()-1,Math.round(v)));ui.z.value=z;updateSlice();refreshControls()}
+function setZ(v){if(!dataset)return;if(draft)finishBrushStroke();z=Math.max(0,Math.min(D()-1,Math.round(v)));ui.z.value=z;updateSlice();refreshControls()}
 ui.z.addEventListener('input',()=>setZ(Number(ui.z.value)));$('zminus').addEventListener('click',()=>setZ(z-1));$('zplus').addEventListener('click',()=>setZ(z+1));
 ui.overlay.addEventListener('change',updateSlice);ui.bright.addEventListener('input',updateSlice);
 function calcTransform(){const r=ui.slice.getBoundingClientRect(),w=r.width,h=r.height,fit=Math.min(w/W(),h/H()),scale=fit*sliceZoom;return {scale,ox:(w-W()*scale)/2+pan[0],oy:(h-H()*scale)/2+pan[1],w,h}}
 function updateSlice(){if(!dataset){drawSlice();return}const c=cur(),W0=W(),H0=H(),n=W0*H0,off=z*n,st=c.stats,raw=c.raw,img=sourceCtx.createImageData(W0,H0),data=img.data,res=c.result,labels=res?.labels,max=(st.display-st.min||1)/Number(ui.bright.value);
  for(let y=0;y<H0;y++)for(let x=0;x<W0;x++){const q=y*W0+x,i=off+q,k=q*4,v=Math.pow(Math.max(0,Math.min(1,(raw[i]-st.min)/max)),.62)*255;data[k]=data[k+1]=data[k+2]=v;data[k+3]=255;
- if(ui.overlay.checked&&labels){const id=labels[i],r=res.regions.get(id);if(r){const boundary=x===0||x===W0-1||y===0||y===H0-1||labels[i-1]!==id||labels[i+1]!==id||labels[i-W0]!==id||labels[i+W0]!==id,col=id===selected?A:r.color,alpha=boundary?.82:id===selected?.38:.21;for(let j=0;j<3;j++)data[k+j]=v*(1-alpha)+col[j]*255*alpha}}
+ if(draft&&AtlasEdit.inside(draft,i)){const alpha=.52;for(let j=0;j<3;j++)data[k+j]=v*(1-alpha)+A[j]*255*alpha}
+ else if(ui.overlay.checked&&labels&&!(draft&&draft.id&&labels[i]===draft.id)){const id=labels[i],r=res.regions.get(id);if(r){const boundary=x===0||x===W0-1||y===0||y===H0-1||labels[i-1]!==id||labels[i+1]!==id||labels[i-W0]!==id||labels[i+W0]!==id,col=id===selected?A:r.color,alpha=boundary?.82:id===selected?.38:.21;for(let j=0;j<3;j++)data[k+j]=v*(1-alpha)+col[j]*255*alpha}}
  }sourceCtx.putImageData(img,0,0);$('slice-empty').hidden=true;$('slice-meta').textContent='C'+(active+1)+' · '+(z+1)+' / '+D();$('ztext').textContent=(z+1)+' / '+D();drawSlice();
 }
 function drawSlice(){const rect=ui.slice.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),w=Math.round(rect.width*dpr),h=Math.round(rect.height*dpr);if(w<1||h<1)return;if(ui.slice.width!==w||ui.slice.height!==h){ui.slice.width=w;ui.slice.height=h}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,rect.width,rect.height);if(!dataset)return;transform=calcTransform();const {scale,ox,oy}=transform;ctx.imageSmoothingEnabled=false;ctx.drawImage(source,ox,oy,W()*scale,H()*scale);
@@ -1311,14 +1495,162 @@ new ResizeObserver(drawSlice).observe(ui.slice);
 function setSliceZoom(v,point){if(!dataset)return;const old=transform.scale||1,b=ui.slice.getBoundingClientRect(),x=point?.[0]??b.width/2,y=point?.[1]??b.height/2,ix=(x-transform.ox)/old,iy=(y-transform.oy)/old;sliceZoom=Math.max(1,Math.min(8,v));const fit=Math.min(b.width/W(),b.height/H()),s=fit*sliceZoom;pan=[x-ix*s-(b.width-W()*s)/2,y-iy*s-(b.height-H()*s)/2];ui.zoom.value=sliceZoom;drawSlice()}
 ui.zoom.addEventListener('input',()=>setSliceZoom(Number(ui.zoom.value)));$('fit-slice').addEventListener('click',()=>{sliceZoom=1;pan=[0,0];ui.zoom.value=1;drawSlice()});
 const ptr=new Map();let moved=false;function pdist(){const a=[...ptr.values()];return a.length>=2?Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y):0}
-ui.slice.addEventListener('pointerdown',e=>{if(!dataset||busy||playing)return;if(!ptr.size)moved=false;ui.slice.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY,origin:[e.clientX,e.clientY]});if(ptr.size>1)moved=true});
-ui.slice.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const p=ptr.get(e.pointerId),d=pdist(),dx=e.clientX-p.x,dy=e.clientY-p.y;ptr.set(e.pointerId,{x:e.clientX,y:e.clientY,origin:p.origin});if(ptr.size>=2){const n=pdist();if(d>0)setSliceZoom(sliceZoom*n/d);moved=true}else{if(Math.hypot(e.clientX-p.origin[0],e.clientY-p.origin[1])>4)moved=true;if(moved){pan[0]+=dx;pan[1]+=dy;drawSlice()}}});
-ui.slice.addEventListener('pointerup',e=>{if(!ptr.has(e.pointerId))return;const single=ptr.size===1&&!moved;ptr.delete(e.pointerId);if(single){const b=ui.slice.getBoundingClientRect();choose((e.clientX-b.left-transform.ox)/transform.scale,(e.clientY-b.top-transform.oy)/transform.scale)}});
-for(const ev of ['pointercancel','lostpointercapture'])ui.slice.addEventListener(ev,e=>ptr.delete(e.pointerId));ui.slice.addEventListener('wheel',e=>{if(!dataset)return;e.preventDefault();const b=ui.slice.getBoundingClientRect();setSliceZoom(sliceZoom*Math.exp(-e.deltaY*.0014),[e.clientX-b.left,e.clientY-b.top])},{passive:false});
-$('export').addEventListener('click',()=>{if(!dataset||busy)return;try{const chs=channels.filter(c=>c.result).map(c=>({index:c.index,regions:c.result.regions,labels:c.result.labels,cfg:c.result.cfg})),flip=$('export-flip').checked&&$('flipz').checked,data=AtlasExport.obj(chs,spacing,D(),flip),entries=[['model.obj',data.obj],['model.mtl',data.mtl],['regions.csv',AtlasExport.csv(chs,calibrated)],['analysis.json',JSON.stringify({version:'0.3.1',source:dataset.name,shape_ZCYX:[D(),channels.length,H(),W()],spacing_used:spacing,calibrated,object_z_reversed:flip,view_z_reversed:$('flipz').checked,coordinate_convention:'CSV image X right, Y down, Z ascending (0-based); OBJ X right, Y up, Z ascending unless explicitly reversed',channels:chs.map(c=>({index:c.index+1,settings:c.cfg,region_count:c.regions.size})),method:'Gaussian filter + 6-connected threshold segmentation; optional EDT marker watershed; display mesh surface nets + Taubin smoothing',warning:'Unvalidated fluorescence regions, not proven cell boundaries. Volumes only from voxel counts; unconfirmed calibration is excluded from CSV physical fields.'},null,2)]];
+ui.slice.addEventListener('pointerdown',e=>{if(!dataset||busy||playing||batching)return;if(draft&&draft.tool!=='pan'){startBrushStroke(e);return}if(!ptr.size)moved=false;ui.slice.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY,origin:[e.clientX,e.clientY]});if(ptr.size>1)moved=true});
+ui.slice.addEventListener('pointermove',e=>{if(draft&&draft.tool!=='pan'){if(brushPointer===e.pointerId)paintBrush(e);return}if(!ptr.has(e.pointerId))return;const p=ptr.get(e.pointerId),d=pdist(),dx=e.clientX-p.x,dy=e.clientY-p.y;ptr.set(e.pointerId,{x:e.clientX,y:e.clientY,origin:p.origin});if(ptr.size>=2){const n=pdist();if(d>0)setSliceZoom(sliceZoom*n/d);moved=true}else{if(Math.hypot(e.clientX-p.origin[0],e.clientY-p.origin[1])>4)moved=true;if(moved){pan[0]+=dx;pan[1]+=dy;drawSlice()}}});
+ui.slice.addEventListener('pointerup',e=>{if(draft&&draft.tool!=='pan'){if(brushPointer===e.pointerId){paintBrush(e);finishBrushStroke();refreshBrushControls()}return}if(!ptr.has(e.pointerId))return;const single=ptr.size===1&&!moved;ptr.delete(e.pointerId);if(single&&!draft){const b=ui.slice.getBoundingClientRect();choose((e.clientX-b.left-transform.ox)/transform.scale,(e.clientY-b.top-transform.oy)/transform.scale)}});
+for(const ev of ['pointercancel','lostpointercapture'])ui.slice.addEventListener(ev,e=>{ptr.delete(e.pointerId);if(brushPointer===e.pointerId){finishBrushStroke();refreshBrushControls()}});ui.slice.addEventListener('wheel',e=>{if(!dataset)return;e.preventDefault();const b=ui.slice.getBoundingClientRect();setSliceZoom(sliceZoom*Math.exp(-e.deltaY*.0014),[e.clientX-b.left,e.clientY-b.top])},{passive:false});
+$('export').addEventListener('click',()=>{if(!dataset||busy||draft)return;try{const chs=channels.filter(c=>c.result).map(c=>({index:c.index,regions:c.result.regions,labels:c.result.labels,cfg:c.result.cfg})),flip=$('export-flip').checked&&$('flipz').checked,data=AtlasExport.obj(chs,spacing,D(),flip),entries=[['model.obj',data.obj],['model.mtl',data.mtl],['regions.csv',AtlasExport.csv(chs,calibrated)],['analysis.json',JSON.stringify({version:'0.4.0',source:dataset.name,shape_ZCYX:[D(),channels.length,H(),W()],spacing_used:spacing,calibrated,object_z_reversed:flip,view_z_reversed:$('flipz').checked,coordinate_convention:'CSV image X right, Y down, Z ascending (0-based); OBJ X right, Y up, Z ascending unless explicitly reversed',channels:chs.map(c=>({index:c.index+1,settings:c.cfg,region_count:c.regions.size})),method:'Gaussian filter + 6-connected threshold segmentation; optional EDT marker watershed; manual voxel edits; display mesh surface nets + Taubin smoothing',warning:'Unvalidated fluorescence regions, not proven cell boundaries. Volumes only from voxel counts; unconfirmed calibration is excluded from CSV physical fields.'},null,2)]];
  for(const c of chs)entries.push(['C'+(c.index+1)+'_labels.tif',AtlasExport.labelTiff(c.labels,W(),H(),D(),spacing,calibrated)]);
  const zip=AtlasExport.zip(entries),url=URL.createObjectURL(zip),a=document.createElement('a');a.href=url;a.download=dataset.name.replace(/\.[^.]+$/,'').replace(/[^\w\-\u3000-\u9fff]/g,'_')+'_Atlas_results.zip';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status('解析結果ZIPを作成しました。');
  }catch(e){error('書き出しに失敗しました：'+e.message)}});
+/* UI for painting a temporary 3D mask on the original stack. */
+let draft=null,brushPointer=null,brushLast=null,brushQueued=false;
+const brushKeep=new Set(['overlay','brightness','fit-slice','zminus','zplus','zslider','slicezoom']);
+function refreshBrushControls(){
+ const open=!!draft,can=!!dataset&&!busy&&!playing&&!batching,has=!!cur()?.result,hasSelected=!!cur()?.result?.regions.has(selected);
+ $('brush-start').disabled=!can||!hasSelected||open;$('brush-new').disabled=!can||!has||open;
+ $('brush-tools').hidden=!open;
+ for(const id of ['brush-add','brush-erase','brush-r','brush-z','brush-pan','brush-cancel'])$(id).disabled=!open||busy;
+ $('brush-undo').disabled=!open||busy||!draft?.history.length;
+ $('brush-apply').disabled=!open||busy||!draft?.changes.size||AtlasEdit.size(draft)<1;
+ if(open){
+  for(const id of allControlIds)if(!brushKeep.has(id))$(id).disabled=true;
+  for(const button of rowDeleteButtons)button.disabled=true;
+  $('brush-add').classList.toggle('active',draft.tool==='add');$('brush-erase').classList.toggle('active',draft.tool==='erase');$('brush-pan').classList.toggle('active',draft.tool==='pan');
+  $('brush-summary').textContent=(draft.id?'R'+draft.id+' の修正':'新規核')+'：'+AtlasEdit.size(draft)+' voxel（変更 '+(draft.delta>=0?'+':'')+draft.delta+'）'+(draft.skipped?' ｜ 他領域への描画を保護':'');
+  $('brush-apply').textContent=draft.id?'修正を適用':'新規核を登録';
+ }else $('brush-summary').textContent='';
+ $('demo').disabled=busy||playing||batching||open;$('time-demo').disabled=busy||playing||batching||open;$('mitosis-demo').disabled=busy||playing||batching||open;ui.file.disabled=busy||playing||batching||open;
+}
+function beginBrush(id){
+ if(draft||busy||playing||batching||!cur()?.result)return;
+ try{
+  draft=AtlasEdit.create(cur().result,id);draft.tool='add';if(!id){selected=0;refreshList();highlightSelected()}seed=null;lastMarkers=[];mode='select';ptr.clear();brushPointer=null;brushLast=null;ui.overlay.checked=true;
+  status(id?'輪郭修正：断面で塗り足し・消しゴムを使用し、他のZ断面も編集できます。':'新規核：断面の背景に核を描画し、必要に応じてZ断面を移動してください。');
+  error('');updateSlice();refreshControls();
+ }catch(e){error(e.message)}
+}
+$('brush-start').addEventListener('click',()=>beginBrush(selected));
+$('brush-new').addEventListener('click',()=>beginBrush(0));
+for(const [id,tool] of [['brush-add','add'],['brush-erase','erase'],['brush-pan','pan']])$(id).addEventListener('click',()=>{if(draft&&!busy){finishBrushStroke();draft.tool=tool;refreshBrushControls()}});
+$('brush-undo').addEventListener('click',()=>{if(!draft||busy)return;finishBrushStroke();AtlasEdit.undo(draft);updateSlice();refreshBrushControls()});
+$('brush-cancel').addEventListener('click',()=>{
+ if(!draft||busy)return;finishBrushStroke();draft=null;brushPointer=null;error('');status('未適用の輪郭編集を取り消しました。');updateAll(false)
+});
+function brushPoint(e){const b=ui.slice.getBoundingClientRect();return[(e.clientX-b.left-transform.ox)/transform.scale,(e.clientY-b.top-transform.oy)/transform.scale]}
+function brushRadius(){const r=Number($('brush-r').value),rz=Number($('brush-z').value);return[Math.max(1,Math.min(50,Number.isFinite(r)?r:3)),Math.max(0,Math.min(12,Math.round(Number.isFinite(rz)?rz:0)))]}
+function paintBrush(e,first=false){
+ if(!draft||busy||draft.tool==='pan'||(brushPointer!==null&&brushPointer!==e.pointerId))return;
+ const pos=brushPoint(e),[r,rz]=brushRadius();
+ try{if(first)AtlasEdit.stamp(draft,...pos,z,r,rz,W(),H(),D(),draft.tool==='add');else if(brushLast)AtlasEdit.line(draft,brushLast,pos,z,r,rz,W(),H(),D(),draft.tool==='add');brushLast=pos}
+ catch(err){error(err.message);finishBrushStroke()}
+ if(!brushQueued){brushQueued=true;requestAnimationFrame(()=>{brushQueued=false;if(draft){updateSlice();refreshBrushControls()}})}
+}
+function startBrushStroke(e){
+ if(!draft||draft.tool==='pan'||busy||brushPointer!==null)return;
+ brushPointer=e.pointerId;brushLast=null;ui.slice.setPointerCapture(e.pointerId);AtlasEdit.begin(draft);paintBrush(e,true)
+}
+function finishBrushStroke(){if(draft?.stroke)AtlasEdit.end(draft);brushPointer=null;brushLast=null}
+async function applyBrush(){
+ if(!draft||busy)return;finishBrushStroke();
+ const d=draft,c=cur(),res=c.result;if(d.result!==res||!d.changes.size)return;
+ const vox=AtlasEdit.voxels(d);if(!vox.length){error('0 voxelにはできません。領域全体を消す場合は編集を取消して「領域削除」を使用してください。');return}
+ if(!d.id&&res.regions.size>=5000){error('領域数の上限（5000）です。');return}
+ if(!d.id&&res.nextId>65535){error('ラベルTIFFのID上限です。');return}
+ toggleBusy(true);error('');progress(0,'編集領域の3D形状を再構築しています',true);
+ try{
+  const out=await task('mask',{vox});const shape=out.regions[0],id=d.id||res.nextId;
+  const old=d.region?[d.region]:[],next=d.region?{...d.region,...shape,maskEdited:true}:{...shape,id,name:'',color:color(active,id),maskEdited:true};
+  if(!d.id)res.nextId++;draft=null;transaction(old,[next]);lastMarkers=[];mode='select';
+  status('R'+id+(d.id?' の輪郭修正':' を新規登録')+'を適用しました：'+shape.metrics.n+' voxel。核番号・色などの注釈は維持されます。');updateAll(false)
+ }catch(e){error(e.message);status('3D形状の構築に失敗しました。編集は未適用のまま保持しています。')}
+ finally{toggleBusy(false);hideProgress()}
+}
+$('brush-apply').addEventListener('click',applyBrush);
+
+/* Candidate review and observed lineage navigation. Every assignment is explicit. */
+let suggestionButtons=[],graphButtons=[],currentGraph=null;
+function sampleType(){return ['live','fixed'].includes($('sample-type').value)?$('sample-type').value:'unknown'}
+function refreshSuggestControls(){
+ const blocked=busy||playing||batching||!!draft,prev=frames[timeIndex-1]?.channels?.[active],r=cur()?.result?.regions.get(selected);
+ $('suggest-run').disabled=blocked||pageMode!=='timeline'||!r||!prev?.result||![...prev.result.regions.values()].some(q=>q.track);
+ $('suggest-intensity').disabled=blocked;
+ for(const b of suggestionButtons)b.disabled=blocked;
+}
+function resetSuggestions(){
+ suggestionButtons=[];$('suggest-results').replaceChildren();
+ const prev=frames[timeIndex-1]?.channels?.[active];
+ $('suggest-status').textContent=pageMode!=='timeline'?'':!cur()?.result?.regions.has(selected)?'現在の核を選択してください。':!prev?.result?'前時点の同一チャンネルを解析してください。':![...prev.result.regions.values()].some(r=>r.track)?'前時点の核に番号を登録してください。':'選択した核について、対応・分裂の候補を計算できます。';
+ refreshSuggestControls();
+}
+function highlightSelected(){
+ const r=!playing&&$('highlight-selected').checked?cur()?.result?.regions.get(selected):null;
+ for(const m of renderer.models){if(!m.region)continue;m.col=r&&m.region===r?r.color.map((v,k)=>.28*v+.72*A[k]):m.region.color}
+ renderer.schedule();
+}
+$('highlight-selected').addEventListener('change',highlightSelected);
+function makeContext(f,c,physical){return{regions:[...c.result.regions.values()],W:f.dataset.width,H:f.dataset.height,D:f.dataset.depth,spacing:f.spacing,physical,raw:c.raw,stats:c.stats}}
+function showSuggestions(){
+ if($('suggest-run').disabled)return;resetSuggestions();
+ const q=cur()?.result?.regions.get(selected),prev=frames[timeIndex-1],pc=prev?.channels?.[active],cf=frames[timeIndex];if(!q||!pc?.result)return;
+ try{
+  saveFrame();const physical=!!(cf.calibrated&&prev.calibrated);
+  // Do not silently compare uncalibrated stacks acquired on obviously different sampling grids.
+  if(!physical&&([cf.dataset.width,cf.dataset.height,cf.dataset.depth].some((v,k)=>v!==[prev.dataset.width,prev.dataset.height,prev.dataset.depth][k])||cf.spacing.some((v,k)=>Math.abs(v-prev.spacing[k])>1e-6)))throw Error('校正が未確認で画像寸法・ボクセル間隔が異なります。両時点のX/Y/Z校正を確認してください。');
+  const aligned=physical&&$('time-aligned').checked,intensity=$('suggest-intensity').checked,opts={aligned,intensity};
+  const out=AtlasSuggest.rank(makeContext(cf,cur(),physical),makeContext(prev,pc,physical),q.id,opts);
+  const source=sampleType()==='live'?'同一個体の移動候補':sampleType()==='fixed'?'別試料間の系譜対応仮説':'試料の関係が未指定';
+  $('suggest-status').textContent=source+' ｜ '+(aligned?'確認済み座標系のXYZ距離を使用。':'位置合わせ・校正が未確認のためXYZ距離は不使用。')+(!physical?' 未校正のvoxel単位の比較。':'')+(out.shortlisted?' '+out.total+'件中、粗い条件で上位80件を詳細比較。':'')+' 数値は類似度の目安（確率ではありません）。';
+  for(const [kind,list] of [['same',out.same],['daughter',out.daughter]]){
+   const title=document.createElement('strong');title.textContent=kind==='same'?'対応する核の候補':'親核（分裂）の候補';$('suggest-results').append(title);
+   if(!list.length){const p=document.createElement('p');p.className='subtle';p.textContent='利用可能な候補がありません。';$('suggest-results').append(p)}
+   for(const a of list){
+    const row=document.createElement('div'),desc=document.createElement('div'),strong=document.createElement('strong'),info=document.createElement('span'),buttons=document.createElement('div'),b=document.createElement('button');row.className='suggest-row';desc.className='suggest-desc';buttons.className='suggest-buttons';strong.textContent='N'+a.id+(a.name?' · '+a.name:'')+'　類似度 '+Math.round(a.score*100)+'/100';
+    info.textContent=(a.distance===null?'位置不使用':a.distance.toFixed(2)+' µm')+' ｜ 体積比 '+a.volumeRatio.toFixed(2)+' ｜ 形状 '+Math.round(a.shape*100)+(a.intensity===null?'':' ｜ 蛍光 '+Math.round(a.intensity*100))+(a.neighbor===null?'':' ｜ 周辺 '+Math.round(a.neighbor*100))+(a.sister?' ｜ 姉妹核候補 R'+a.sister.id+'（合計体積比 '+a.sister.combinedRatio.toFixed(2)+'）':'');
+    b.type='button';b.className='button small';b.textContent=kind==='same'?'対応核として登録':'娘核として登録';b.setAttribute('data-candidate',kind+':'+a.id);
+    b.addEventListener('click',()=>{if(busy||playing||batching||draft||selected!==q.id||cur()?.result?.regions.get(q.id)!==q)return;try{if(kind==='same')assignTrack(a.id,q.track===a.id?q.parent||0:0);else assignTrack(q.parent===a.id&&q.track?q.track:AtlasTrack.nextId(observations()),a.id,false)}catch(e){error(e.message)}});
+    suggestionButtons.push(b);buttons.append(b);
+    if(a.sister){const s=document.createElement('button');s.type='button';s.className='button small';s.textContent='姉妹核候補を表示';s.addEventListener('click',()=>{if(!busy&&!playing&&!draft)selectRegion(a.sister.id,true)});suggestionButtons.push(s);buttons.append(s)}
+    desc.append(strong,info);row.append(desc,buttons);$('suggest-results').append(row)
+   }
+  }
+  refreshSuggestControls();error('')
+ }catch(e){$('suggest-status').textContent=e.message;error(e.message)}
+}
+$('suggest-run').addEventListener('click',showSuggestions);
+$('suggest-intensity').addEventListener('change',resetSuggestions);
+$('sample-type').addEventListener('change',()=>{resetSuggestions();refreshControls();refreshTimeline()});
+function syncGraphControls(){
+ const blocked=busy||playing||batching||!!draft;
+ $('lineage-current-channel').disabled=blocked;$('lineage-export').disabled=blocked||!currentGraph?.nodes.length;
+ for(const b of graphButtons)b.disabled=blocked;
+}
+async function openLineageNode(n){
+ if(busy||playing||batching||draft)return;
+ const o=n.o;if(!await goFrame(o.frame,{auto:false}))return;const c=channels[o.channel];
+ if(!c?.result?.regions.has(o.id)){error('対応する領域が見つかりません。系譜図を確認してください。');return}
+ active=o.channel;ui.channel.value=active;c.visible=true;clearSelection();mode='select';loadSettings();updateAll(false);selectRegion(o.id,true);
+ status('T'+o.frame+' · C'+(o.channel+1)+' · N'+o.track+' を表示しました。');ui.slice.scrollIntoView?.({block:'center',behavior:'smooth'});
+}
+function refreshLineageGraph(){
+ const box=$('lineage-graph');box.replaceChildren();graphButtons=[];currentGraph=null;
+ if(pageMode!=='timeline'||!dataset){$('lineage-graph-summary').textContent='';syncGraphControls();return}
+ let minutes=10;try{minutes=interval()}catch{}
+ const obs=observations(),g=AtlasLineage.layout(obs,frames.length,minutes,$('lineage-current-channel').checked?active:null);currentGraph=g;
+ const warning=AtlasTrack.validate(obs).errors.length?' ｜ 矛盾あり：親子登録を確認':'';
+ $('lineage-graph-summary').textContent=g.lanes.length+' 系譜・'+g.nodes.length+' 観察点 ｜ 未登録 '+g.unregistered+warning;
+ box.style.width=g.width+'px';box.style.height=g.height+'px';
+ if(!g.nodes.length||g.nodes.length>3000||g.lanes.length>600){const p=document.createElement('p');p.className='subtle';p.style.padding='12px';p.textContent=!g.nodes.length?'番号を登録すると系譜図が表示されます。':'表示する観察点が多いため描画を省略しました。チャンネルを絞るかSVG保存してください。';box.style.height='90px';box.style.width='100%';box.append(p);syncGraphControls();return}
+ const frag=document.createDocumentFragment();
+ for(const t of g.axes){const el=document.createElement('span');el.className='lineage-axis';el.style.left=(t.x-50)+'px';el.style.top='9px';el.style.width='100px';el.style.textAlign='center';el.textContent='T'+t.t+' · '+t.minutes+' min';frag.append(el)}
+ for(const l of g.lanes){const el=document.createElement('span');el.className='lineage-lane';el.style.left='8px';el.style.top=(l.y-8)+'px';el.style.width='92px';el.textContent=l.name;el.title=l.name;frag.append(el)}
+ for(const e of g.edges){const el=document.createElement('div'),dx=e.to.x-e.from.x,dy=e.to.y-e.from.y;el.className='lineage-line '+e.type;el.style.left=e.from.x+'px';el.style.top=e.from.y+'px';el.style.width=Math.hypot(dx,dy)+'px';el.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';frag.append(el)}
+ for(const n of g.nodes){const o=n.o,b=document.createElement('button');b.type='button';b.className='lineage-node'+(o.frame===timeIndex?' active-time':'')+(o.frame===timeIndex&&o.channel===active&&o.id===selected?' current':'');b.style.left=n.x+'px';b.style.top=n.y+'px';b.style.borderColor=AtlasTrack.hex(o.color);b.textContent='N'+o.track+(o.name?' '+o.name:'');b.title='T'+o.frame+' · C'+(o.channel+1)+' · R'+o.id+' · '+b.textContent;b.setAttribute('aria-label',b.title);b.setAttribute('data-observation',n.key);b.addEventListener('click',()=>openLineageNode(n));graphButtons.push(b);frag.append(b)}
+ box.append(frag);syncGraphControls();
+}
+$('lineage-current-channel').addEventListener('change',refreshLineageGraph);
+$('lineage-export').addEventListener('click',()=>{if(currentGraph?.nodes.length&&!busy&&!playing&&!batching&&!draft)downloadArtifact(AtlasLineage.svg(currentGraph),'Ciona_4D_Atlas_lineage.svg','image/svg+xml')});
+
 /* Within application closure: per-timepoint state, manual lineage editing, playback. */
 function saveFrame(){
  if(timeIndex<0||!frames[timeIndex]||!dataset)return;
@@ -1326,17 +1658,17 @@ function saveFrame(){
 }
 function observations(){saveFrame();return AtlasTrack.collect(frames)}
 function refreshTimeControls(){
- for(const id of ['tab-single','tab-timeline'])$(id).disabled=busy||batching||playing;
- const have=!!dataset&&timeIndex>=0,blocked=busy||batching,multi=frames.length>1;
+ for(const id of ['tab-single','tab-timeline'])$(id).disabled=busy||batching||playing||!!draft;
+ const have=!!dataset&&timeIndex>=0,blocked=busy||batching||!!draft,multi=frames.length>1;
  for(const id of ['time-select','time-slider'])$(id).disabled=!have||blocked||playing||!multi;
  $('time-prev').disabled=!have||blocked||playing||timeIndex<=0;$('time-next').disabled=!have||blocked||playing||timeIndex>=frames.length-1;
  for(const id of ['add-files','batch-segment','series-export'])$(id).disabled=!have||blocked||playing||(id!=='add-files'&&!multi);
  $('cal-all').disabled=!have||blocked||playing||!multi||!calibrated;
  $('project-save').disabled=!have||blocked||playing||frames.some(f=>!f.dataset);$('project-load').disabled=!have||blocked||playing;
  $('time-play').disabled=!have||blocked||!multi;$('time-play').textContent=playing?'■ 停止':'▶ 再生';
- for(const id of ['time-interval','time-speed','time-mode','time-aligned','cell-rule','phase-auto'])$(id).disabled=blocked||playing;
+ for(const id of ['sample-type','time-interval','time-speed','time-mode','time-aligned','cell-rule','phase-auto'])$(id).disabled=blocked||playing;
  $('phase-auto').disabled=blocked||playing||!have||!multi; $('phase-correct').disabled=blocked||playing&&$('time-mode').value==='measured';
- refreshMitosisButtons();
+ refreshMitosisButtons();syncGraphControls();
 }
 function interval(){const n=Number($('time-interval').value);if(!Number.isFinite(n)||n<=0||n>100000)throw Error('撮影間隔は正の数（分）で入力してください。');return n}
 function updateTimeText(p){let n=10;try{n=interval()}catch{}$('time-label').textContent=Number((p*n).toFixed(2))+' 分';$('time-slider').value=Math.floor(p+1e-6);$('time-select').value=Math.floor(p+1e-6)}
@@ -1345,8 +1677,8 @@ function refreshTimeline(){
  for(let i=0;i<frames.length;i++){const f=frames[i],o=document.createElement('option');o.value=i;o.textContent='T'+i+' · '+(f.dataset?f.channels.some(c=>c.result)?'✓ ':'○ ':'未読込 ')+f.name;sel.append(o)}
  $('time-slider').max=Math.max(0,frames.length-1);updateTimeText(Math.max(0,timeIndex));
  $('time-summary').textContent=frames.length?frames.length+' 時点 • '+frames.filter(f=>f.channels?.some(c=>c.result)).length+' 解析済み':'TIFFを複数選択するとファイル名順に読み込みます';
- if(!playing)$('time-note').textContent='時点別の編集結果を保持します。再生前に全時点を解析し、撮影座標系を確認してください。補間は模式表示です。';
- refreshLineageStatus();refreshMitosisUI();
+ if(!playing)$('time-note').textContent='時点別の編集結果を保持します。再生前に全時点を解析し、撮影座標系を確認してください。補間は模式表示です。'+(sampleType()==='fixed'?' 固定・別個体の対応は系譜の仮説であり、個々の核の実測移動ではありません。':sampleType()==='unknown'?' 試料の関係を選択してください。':'');
+ refreshLineageStatus();refreshMitosisUI();refreshLineageGraph();
 }
 function restoreFrame(f,fit=false){
  dataset=f.dataset;channels=f.channels;active=Math.min(f.active||0,channels.length-1);spacing=f.spacing.slice();calibrated=f.calibrated;z=Math.max(0,Math.min(D()-1,f.z??Math.floor(D()/2)));clearSelection();mode='select';pan=[0,0];sliceZoom=1;
@@ -1362,18 +1694,18 @@ async function readStack(file){let b=await file.arrayBuffer();return Tiff.read(b
 function loadedBytes(omit=-1){let n=0;for(let i=0;i<frames.length;i++)if(i!==omit)for(const c of frames[i].channels||[])n+=c.raw.byteLength;return n}
 function checkMemory(t,omit=-1){if(loadedBytes(omit)+t.channels.reduce((s,c)=>s+c.byteLength,0)>650*1024*1024)throw Error('読み込み済み画像の合計が650 MiBを超えます。ROIを小さくして別シリーズを作成してください。')}
 async function openSeries(files,append=false){
- if(busy||playing||batching)return;const ff=fileList(files);if(!ff.length){error('TIFFファイルを選択してください。');return}
+ if(busy||playing||batching||draft)return;const ff=fileList(files);if(!ff.length){error('TIFFファイルを選択してください。');return}
  if(pageMode==='single'&&ff.length>1){error('複数時点のTIFFは「時系列 · 3Dアニメーション」タブで開いてください。');return}
  if(ff.length+(append?frames.length:0)>60){error('1シリーズは最大60時点です。');return}
  if(append&&dataset){saveFrame();const start=frames.length;frames.push(...ff.map(file=>({name:file.name,file})));refreshTimeline();await goFrame(start);return}
  if(dataset&&(hasEdits()||frames.length>1)&&!confirm('現在の時系列・編集を破棄して新しいシリーズを開きますか？'))return;
  error('');toggleBusy(true);progress(0,'最初のTIFFを読み込んでいます');
- try{const t=await readStack(ff[0]);resetMitosis();sharedSpacing=null;frames=ff.map(file=>({name:file.name,file}));timeIndex=0;$('time-aligned').checked=false;install(t,ff[0].name);saveFrame();toggleBusy(false);hideProgress();await runSegment(true)}
+ try{const t=await readStack(ff[0]);resetMitosis();sharedSpacing=null;frames=ff.map(file=>({name:file.name,file}));timeIndex=0;$('time-aligned').checked=false;$('sample-type').value='unknown';install(t,ff[0].name);saveFrame();toggleBusy(false);hideProgress();await runSegment(true)}
  catch(e){error('読み込みに失敗しました：'+e.message)}
  finally{toggleBusy(false);hideProgress();refreshTimeline()}
 }
 async function goFrame(i,{auto=true,internal=false}={}){
- i=Number(i);if(!Number.isInteger(i)||i<0||i>=frames.length||busy||playing||batching&&!internal)return false;
+ i=Number(i);if(!Number.isInteger(i)||i<0||i>=frames.length||busy||playing||draft||batching&&!internal)return false;
  saveFrame();if(i===timeIndex&&dataset&&frames[i].dataset)return true;
  const target=frames[i],prev=frames[timeIndex],oldIndex=timeIndex;error('');
  if(target.dataset){timeIndex=i;restoreFrame(target,false);return true}
@@ -1399,9 +1731,9 @@ $('time-select').addEventListener('change',()=>goFrame(Number($('time-select').v
 $('time-slider').addEventListener('input',()=>{if(!busy&&!playing&&!batching)goFrame(Number($('time-slider').value))});
 $('time-prev').addEventListener('click',()=>goFrame(timeIndex-1));$('time-next').addEventListener('click',()=>goFrame(timeIndex+1));
 $('time-aligned').addEventListener('change',()=>refreshTrackEditor(cur()?.result?.regions.get(selected)));
-$('time-interval').addEventListener('input',()=>updateTimeText(Math.max(0,timeIndex)));
+$('time-interval').addEventListener('input',()=>{updateTimeText(Math.max(0,timeIndex));refreshLineageGraph()});
 $('batch-segment').addEventListener('click',async()=>{
- if(busy||playing||batching||!dataset)return;
+ if(busy||playing||batching||draft||!dataset)return;
  let cfg;try{cfg=cfgFromInputs()}catch(e){error(e.message);return}
  if(!confirm('C'+(active+1)+' の未解析時点を、現在の閾値・分割条件で一括解析します。解析済み時点は変更しません。続けますか？'))return;
  const origin=timeIndex,channel=active;batching=true;refreshControls();let done=0;
@@ -1418,10 +1750,10 @@ function prevCandidates(r){
  return candidates.sort((a,b)=>knownUnits?a.dist-b.dist:a.q.track-b.q.track);
 }
 function refreshTrackControls(){
- const r=cur()?.result?.regions.get(selected),can=!!dataset&&!busy&&!playing&&!batching,candidates=prevCandidates(r);
+ const r=cur()?.result?.regions.get(selected),can=!!dataset&&!busy&&!playing&&!batching&&!draft,candidates=prevCandidates(r);
  for(const id of ['nucleus-id','track-assign','track-new','region-color','color-apply','phase-select','phase-apply','phase-pair'])$(id).disabled=!can||!r;
- $('track-clear').disabled=!can||!r?.track;$('track-all').disabled=!can||!cur()?.result?.regions.size;
- for(const id of ['track-previous','track-same','track-daughter'])$(id).disabled=!can||!r||!candidates.length;
+ $('track-same').textContent=sampleType()==='fixed'?'対応する核（仮説）':'同じ核（移動）';$('track-clear').disabled=!can||!r?.track;$('track-all').disabled=!can||!cur()?.result?.regions.size;
+ for(const id of ['track-previous','track-same','track-daughter'])$(id).disabled=!can||!r||!candidates.length;refreshSuggestControls();
 }
 function refreshTrackEditor(r){
  $('phase-select').value=AtlasMitosis.normPhase(r?.phase);$('phase-source').textContent=r?AtlasMitosis.sourceLabel(r.phaseSource):'';
@@ -1432,7 +1764,7 @@ function refreshTrackEditor(r){
  box.value=cand.some(o=>String(o.q.track)===String(prior))?prior:'';
  $('track-info').textContent=r?(r.track?'N'+r.track+(r.parent?' ← 親 N'+r.parent:'')+' ／ ':'番号未登録 ／ ')+(cand.length?'前時点の核を選択して移動・分裂を登録。':'前時点に番号付き核がない場合は新規番号を登録。'):'領域を選択して番号・色を登録してください。';
  refreshTrackControls();
- if(pageMode==='single')$('track-info').textContent=r?'核番号・色を登録できます。':'領域を選択して核番号・色を登録します。';
+ resetSuggestions();if(pageMode==='single')$('track-info').textContent=r?'核番号・色を登録できます。':'領域を選択して核番号・色を登録します。';
 }
 function refreshLineageStatus(){
  if(!dataset||timeIndex<0){$('lineage-status').textContent='';return}
@@ -1441,7 +1773,7 @@ function refreshLineageStatus(){
  $('lineage-status').classList.toggle('lineage-warning',!!(v.errors.length||v.incomplete.length));
 }
 function assignTrack(id,parent=0,copy=true){
- if(busy||playing||batching)return;const r=cur()?.result?.regions.get(selected);if(!r)return;
+ if(busy||playing||batching||draft)return;const r=cur()?.result?.regions.get(selected);if(!r)return;
  try{
   const obs=observations(),o=obs.find(o=>o.frame===timeIndex&&o.channel===active&&o.id===r.id);AtlasTrack.checkAssign(obs,o,id,parent);
   const ancestor=obs.find(o=>o.track===id&&o.frame!==timeIndex);
@@ -1450,12 +1782,12 @@ function assignTrack(id,parent=0,copy=true){
 }
 $('track-assign').addEventListener('click',()=>{const id=Number($('nucleus-id').value),r=cur()?.result?.regions.get(selected);assignTrack(id,r?.track===id?r.parent||0:0)});
 $('track-new').addEventListener('click',()=>{try{assignTrack(AtlasTrack.nextId(observations()),0)}catch(e){error(e.message)}});
-$('track-clear').addEventListener('click',()=>{const r=cur()?.result?.regions.get(selected);if(!r||busy||playing)return;transaction([r],[{...r,track:0,parent:0}]);status('核番号を解除しました。');updateAll(false)});
-$('track-all').addEventListener('click',()=>{if(busy||playing||!cur()?.result)return;try{let n=AtlasTrack.nextId(observations());const old=[...cur().result.regions.values()].filter(r=>!r.track),next=old.map(r=>({...r,track:n++,parent:0}));if(next.length){transaction(old,next);status(next.length+' 領域に新規核番号を付けました。');updateAll(false)}}catch(e){error(e.message)}});
+$('track-clear').addEventListener('click',()=>{const r=cur()?.result?.regions.get(selected);if(!r||busy||playing||draft)return;transaction([r],[{...r,track:0,parent:0}]);status('核番号を解除しました。');updateAll(false)});
+$('track-all').addEventListener('click',()=>{if(busy||playing||draft||!cur()?.result)return;try{let n=AtlasTrack.nextId(observations());const old=[...cur().result.regions.values()].filter(r=>!r.track),next=old.map(r=>({...r,track:n++,parent:0}));if(next.length){transaction(old,next);status(next.length+' 領域に新規核番号を付けました。');updateAll(false)}}catch(e){error(e.message)}});
 $('track-same').addEventListener('click',()=>{const id=Number($('track-previous').value);if(!id){error('前時点の核を選択してください。');return}assignTrack(id,0)});
 $('track-daughter').addEventListener('click',()=>{const par=Number($('track-previous').value);if(!par){error('前時点の親核を選択してください。');return}try{assignTrack(AtlasTrack.nextId(observations()),par,false)}catch(e){error(e.message)}});
 $('color-apply').addEventListener('click',()=>{
- const r=cur()?.result?.regions.get(selected);if(!r||busy||playing)return;
+ const r=cur()?.result?.regions.get(selected);if(!r||busy||playing||draft)return;
  try{const col=AtlasTrack.rgb($('region-color').value);if(!r.track){transaction([r],[{...r,color:col}])}else{
    saveFrame();for(const f of frames)for(const c of f.channels||[])if(c.result){const old=[...c.result.regions.values()].filter(a=>a.track===r.track);if(!old.length)continue;for(const a of old)c.result.regions.set(a.id,{...a,color:col.slice()});c.result.history.push({old,added:old.map(a=>a.id)});if(c.result.history.length>20)c.result.history.shift()}
   }status('ラベル色を変更しました。番号付き核は同じ番号の全時点に適用されます。');updateAll(false)
@@ -1464,8 +1796,8 @@ $('color-apply').addEventListener('click',()=>{
 function drawNumbers(ppu){
  const el=$('model-labels');el.replaceChildren();if(!$('show-numbers').checked||!displayLabels.length)return;
  const rect=renderer.canvas.getBoundingClientRect(),m=renderer.mat(),center=renderer.center;
- for(const p of displayLabels){if(!p.name.startsWith('N'))continue;const [x,y,z]=p.center.map((v,i)=>v-center[i]),px=rect.width/2+ppu*(m[0]*x+m[3]*y+m[6]*z),py=rect.height/2-ppu*(m[1]*x+m[4]*y+m[7]*z);if(px<0||py<0||px>rect.width||py>rect.height)continue;
-  const tag=document.createElement('span');tag.className='model-number';tag.textContent=p.name;tag.style.left=px+'px';tag.style.top=py+'px';tag.style.borderColor=AtlasTrack.hex(p.color);el.append(tag)}
+ for(const p of displayLabels){if(!p.name.startsWith('N')&&!(p.region&&p.region===cur()?.result?.regions.get(selected)))continue;const [x,y,z]=p.center.map((v,i)=>v-center[i]),px=rect.width/2+ppu*(m[0]*x+m[3]*y+m[6]*z),py=rect.height/2-ppu*(m[1]*x+m[4]*y+m[7]*z);if(px<0||py<0||px>rect.width||py>rect.height)continue;
+  const tag=document.createElement('span');tag.className='model-number'+(!playing&&$('highlight-selected').checked&&p.region&&p.region===cur()?.result?.regions.get(selected)?' selected':'');tag.textContent=p.name;tag.style.left=px+'px';tag.style.top=py+'px';tag.style.borderColor=AtlasTrack.hex(p.color);el.append(tag)}
 }
 $('show-numbers').addEventListener('change',()=>{drawSlice();renderer.schedule()});
 function visibleTimeChannels(){return channels.filter(c=>c.visible&&c.result).map(c=>c.index)}
@@ -1483,7 +1815,7 @@ function fitSeries(byFrame){
 function stopPlayback(){
  if(!playing)return;playing=false;clearInterval(playTimer);playTimer=null;timeIndex=Math.min(frames.length-1,Math.floor(playPos+1e-6));restoreFrame(frames[timeIndex],false);refreshControls();refreshTimeline();$('demo').disabled=false;$('time-demo').disabled=false;$('mitosis-demo').disabled=false;ui.file.disabled=false;status('再生を停止しました。実測時点 T'+timeIndex+' を編集中です。')
 }
-function play(){
+function play(){if(draft)return;
  if(playing){stopPlayback();return}if(busy||batching||!dataset)return;
  try{interval();const smooth=$('time-mode').value==='smooth',chs=visibleTimeChannels(),byFrame=readySeries(chs,smooth);saveFrame();const model=mitosisModel();fitSeries(byFrame);
   const stepMs=Number($('time-speed').value)||1000,start=timeIndex===frames.length-1?0:timeIndex,started=performance.now();playing=true;playPos=start;let last=-1;
@@ -1497,15 +1829,15 @@ function play(){
 }
 $('time-play').addEventListener('click',play);
 $('series-export').addEventListener('click',()=>{
- if(busy||playing||batching)return;
- try{const mins=interval(),chs=visibleTimeChannels();readySeries(chs,true);const flip=$('export-flip').checked&&$('flipz').checked,data=AtlasTrack.serialize(frames,mins,flip,chs),corrected=AtlasMitosis.exportData(data,mitosisSettings()),model=corrected.model;data.preferred_mode=$('time-mode').value==='smooth'?($('phase-correct').checked?'PHASE':'SMOOTH'):'MEASURED';
-  const entries=[['timeline.json',JSON.stringify(data)],['tracks.csv',AtlasTrack.csv(frames,mins,chs,o=>AtlasMitosis.cellId(model,o,o.frame))],['cell_counts.csv',AtlasMitosis.countCSV(data.frames.map(f=>f.observations),mins,model,chs)],['blender_animation.py',$('blender-code').textContent],['README.txt','Ciona 4D Atlas — Timeline export\n\n1. Extract all files into one folder.\n2. Blender > Scripting > Text Editor > Open blender_animation.py.\n3. If required, edit DATA_PATH to the full timeline.json path. Run Script. Press Space to play.\n4. Three collections: measured surfaces, basic spherical interpolation, and mitotic phase correction (schematic ellipsoids, not measured chromosome shapes).\nCell counts are user-defined conventions; phase candidates and interpolated stages are not measured. Toggle collection visibility in Outliner, or set MODE before running.\n\nFrame step: 24; change FRAME_STEP in script if desired. One unit = micrometer when calibrated. Nucleus IDs and parent IDs are manual annotations; exposed CSV uses original image coordinates.\n']];
+ if(busy||playing||batching||draft)return;
+ try{const mins=interval(),chs=visibleTimeChannels();readySeries(chs,true);const flip=$('export-flip').checked&&$('flipz').checked,data=AtlasTrack.serialize(frames,mins,flip,chs),corrected=AtlasMitosis.exportData(data,mitosisSettings()),model=corrected.model;data.sample_type=sampleType();data.correspondence_notice=sampleType()==='live'?'Manual identity correspondence in one live specimen.':'Cross-sample or unspecified correspondence; interpolation is schematic, not observed movement.';data.preferred_mode=$('time-mode').value==='smooth'?($('phase-correct').checked?'PHASE':'SMOOTH'):'MEASURED';
+  const lineage=AtlasLineage.layout(observations().filter(o=>chs.includes(o.channel)),frames.length,mins);const entries=[['lineage.svg',AtlasLineage.svg(lineage)],['timeline.json',JSON.stringify(data)],['tracks.csv',AtlasTrack.csv(frames,mins,chs,o=>AtlasMitosis.cellId(model,o,o.frame),sampleType())],['cell_counts.csv',AtlasMitosis.countCSV(data.frames.map(f=>f.observations),mins,model,chs)],['blender_animation.py',$('blender-code').textContent],['README.txt','Ciona 4D Atlas — Timeline export\n\n1. Extract all files into one folder.\n2. Blender > Scripting > Text Editor > Open blender_animation.py.\n3. If required, edit DATA_PATH to the full timeline.json path. Run Script. Press Space to play.\n4. Three collections: measured surfaces, basic spherical interpolation, and mitotic phase correction (schematic ellipsoids, not measured chromosome shapes).\nCell counts are user-defined conventions; phase candidates and interpolated stages are not measured. Toggle collection visibility in Outliner, or set MODE before running.\n\nFrame step: 24; change FRAME_STEP in script if desired. One unit = micrometer when calibrated. Nucleus IDs and parent IDs are explicit user annotations; lineage.svg shows registered observations. sample_type in timeline.json distinguishes live and fixed samples; fixed-sample interpolation is schematic, not physical motion; exposed CSV uses original image coordinates.\n']];
   const zip=AtlasExport.zip(entries),url=URL.createObjectURL(zip),a=document.createElement('a');a.href=url;a.download='Ciona_4D_Atlas_timeline.zip';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status('時系列ZIPを保存しました（実測メッシュ・補間・核番号・Blenderスクリプト）。');error('');
  }catch(e){error('時系列書き出し：'+e.message)}
 });
 async function launchTimelineDemo(mitotic=false){
- if(pageMode!=='timeline'&&!busy&&!playing&&!batching)switchWorkspace('timeline');
- if(busy||playing||batching)return;if(dataset&&hasEdits()&&!confirm('現在の時系列・編集を破棄して時系列デモを開きますか？'))return;
+ if(pageMode!=='timeline'&&!busy&&!playing&&!batching&&!draft)switchWorkspace('timeline');
+ if(busy||playing||batching||draft)return;if(dataset&&hasEdits()&&!confirm('現在の時系列・編集を破棄して時系列デモを開きますか？'))return;
  error('');toggleBusy(true);const width=72,height=60,depth=22,spacingDemo=[.5,.5,1];let spots=[
   [[1,20,22,9,5],[2,45,41,12,5],[3,46,15,10,4]],
   [[1,25,24,9,5],[2,43,39,12,5],[3,46,17,10,4]],
@@ -1514,7 +1846,7 @@ async function launchTimelineDemo(mitotic=false){
  ];
  if(mitotic){spots=[[[1,17,20,9,5],[2,47,42,12,5],[3,46,14,10,4]],...spots,[[4,14,30,10,4],[5,38,30,11,4],[2,43,44,12,5],[3,50,23,10,4]]];}
  resetMitosis();if(mitotic){$('phase-correct').checked=true;$('time-mode').value='smooth';}
- sharedSpacing=null;frames=[];timeIndex=-1;$('time-aligned').checked=true;$('time-interval').value=10;
+ sharedSpacing=null;frames=[];timeIndex=-1;$('time-aligned').checked=true;$('sample-type').value='live';$('time-interval').value=10;
  try{for(let t=0;t<spots.length;t++){const raw=new Uint16Array(width*height*depth);
    for(let z=0;z<depth;z++)for(let y=0;y<height;y++)for(let x=0;x<width;x++){let val=20;for(const [,cx,cy,cz,r] of spots[t]){const d=((x-cx)/r)**2+((y-cy)/r)**2+((z-cz)/(r*.65))**2;val+=d<1?1400:0}raw[(z*height+y)*width+x]=val}
    const name='Synthetic_T'+String(t).padStart(2,'0'),dt={width,height,depth,channels:[raw],bits:16,type:'Synthetic timeline',spacing:spacingDemo,note:['合成画像（実際の生物試料ではありません）'],forceManual:false};
@@ -1542,11 +1874,11 @@ $('cal-all').addEventListener('click',()=>{
 });
 function downloadArtifact(text,name,type='application/json'){const blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 $('project-save').addEventListener('click',()=>{
- if(busy||playing||batching||!dataset)return;
- try{saveFrame();const doc=AtlasProject.pack(frames,interval(),$('time-aligned').checked,$('flipz').checked,sharedSpacing,mitosisSettings());downloadArtifact(JSON.stringify(doc),'Ciona_4D_Atlas_edit_project.json');status('編集プロジェクトを保存しました。復元するときは元のTIFFを同じ順番で開いてください。');error('')}catch(e){error('プロジェクト保存：'+e.message)}
+ if(busy||playing||batching||draft||!dataset)return;
+ try{saveFrame();const doc=AtlasProject.pack(frames,interval(),$('time-aligned').checked,$('flipz').checked,sharedSpacing,mitosisSettings(),sampleType());downloadArtifact(JSON.stringify(doc),'Ciona_4D_Atlas_edit_project.json');status('編集プロジェクトを保存しました。復元するときは元のTIFFを同じ順番で開いてください。');error('')}catch(e){error('プロジェクト保存：'+e.message)}
 });
 $('project-load').addEventListener('change',async()=>{
- const file=$('project-load').files?.[0];$('project-load').value='';if(!file||!dataset||busy||playing||batching)return;
+ const file=$('project-load').files?.[0];$('project-load').value='';if(!file||!dataset||busy||playing||batching||draft)return;
  if(!confirm('読み込んだTIFF系列の編集状態を、保存したプロジェクトで置き換えますか？'))return;
  saveFrame();toggleBusy(true);progress(0,'プロジェクトを確認しています');error('');
  try{
@@ -1569,7 +1901,7 @@ $('project-load').addEventListener('change',async()=>{
    }
    staged.push({...f,dataset:{...dt,channels:arr},channels:cs,active:0,z:Math.floor(dt.depth/2),spacing:saved.spacing.slice(),calibrated:saved.calibrated,calInputs:saved.calInputs||saved.spacing,manualC:saved.manualC,manualOrder:saved.manualOrder});
   }
-  frames=staged;timeIndex=0;sharedSpacing=doc.shared_spacing||null;applyMitosisSettings(doc.mitosis);$('time-interval').value=doc.interval_minutes;$('time-aligned').checked=doc.aligned;$('flipz').checked=doc.flip_z;renderer.setFlip(doc.flip_z);restoreFrame(frames[0],true);status('編集プロジェクトを復元しました。核番号・親子・色・領域マスクを再編集できます。');
+  frames=staged;timeIndex=0;sharedSpacing=doc.shared_spacing||null;applyMitosisSettings(doc.mitosis);$('time-interval').value=doc.interval_minutes;$('time-aligned').checked=doc.aligned;$('sample-type').value=['live','fixed'].includes(doc.sample_type)?doc.sample_type:'unknown';$('flipz').checked=doc.flip_z;renderer.setFlip(doc.flip_z);restoreFrame(frames[0],true);status('編集プロジェクトを復元しました。核番号・親子・色・領域マスクを再編集できます。');
  }catch(e){error('プロジェクト復元：'+e.message)}
  finally{toggleBusy(false);hideProgress();refreshTimeline()}
 });
@@ -1581,10 +1913,10 @@ function setPageChrome(page){
  ui.file.multiple=page==='timeline';$('drop-title').textContent=page==='single'?'Confocal TIFFをここにドロップ（1時点）':'Confocal TIFFをここにドロップ（複数時点・ファイル名順）';
 }
 function switchWorkspace(page){
- if(page===pageMode||busy||playing||batching)return;
- saveFrame();workspaces[pageMode]={frames,timeIndex,sharedSpacing,mitosis:mitosisSettings(),interval:$('time-interval').value,speed:$('time-speed').value,timeMode:$('time-mode').value,aligned:$('time-aligned').checked,flip:$('flipz').checked,exportFlip:$('export-flip').checked,showNumbers:$('show-numbers').checked,showCells:$('show-cell-id').checked,overlay:$('overlay').checked};
+ if(page===pageMode||busy||playing||batching||draft)return;
+ saveFrame();workspaces[pageMode]={frames,timeIndex,sharedSpacing,mitosis:mitosisSettings(),interval:$('time-interval').value,speed:$('time-speed').value,timeMode:$('time-mode').value,aligned:$('time-aligned').checked,sampleType:sampleType(),flip:$('flipz').checked,exportFlip:$('export-flip').checked,showNumbers:$('show-numbers').checked,showCells:$('show-cell-id').checked,highlight:$('highlight-selected').checked,overlay:$('overlay').checked};
  setPageChrome(page);const w=workspaces[page];delete workspaces[page];frames=w?.frames||[];timeIndex=w?.timeIndex??-1;sharedSpacing=w?.sharedSpacing||null;
- applyMitosisSettings(w?.mitosis);$('time-interval').value=w?.interval||10;$('time-speed').value=w?.speed||1000;$('time-mode').value=w?.timeMode||'measured';$('time-aligned').checked=!!w?.aligned;$('flipz').checked=w?.flip??true;renderer.setFlip($('flipz').checked);$('export-flip').checked=!!w?.exportFlip;$('show-numbers').checked=w?.showNumbers??true;$('show-cell-id').checked=w?.showCells??true;$('overlay').checked=w?.overlay??true;
+ applyMitosisSettings(w?.mitosis);$('time-interval').value=w?.interval||10;$('time-speed').value=w?.speed||1000;$('time-mode').value=w?.timeMode||'measured';$('time-aligned').checked=!!w?.aligned;$('sample-type').value=w?.sampleType||'unknown';$('flipz').checked=w?.flip??true;renderer.setFlip($('flipz').checked);$('export-flip').checked=!!w?.exportFlip;$('show-numbers').checked=w?.showNumbers??true;$('show-cell-id').checked=w?.showCells??true;$('highlight-selected').checked=w?.highlight??true;$('overlay').checked=w?.overlay??true;
  error('');if(timeIndex>=0&&frames[timeIndex]?.dataset){restoreFrame(frames[timeIndex],true);return}
  dataset=null;channels=[];active=0;calibrated=false;spacing=[1,1,1];z=0;clearSelection();mode='select';source.width=1;source.height=1;
  $('filename').textContent='画像未読み込み';$('dimensions').textContent='';$('format').textContent='';$('load-note').textContent='';$('sx').value='';$('sy').value='';$('sz').value='';$('cal-confirm').checked=false;$('cal-note').textContent='数値未確認の体積は定量値として出力しません。';$('slice-empty').hidden=false;$('slice-meta').textContent='—';$('ztext').textContent='—';$('scale2').hidden=true;$('model-empty').hidden=false;ui.z.max=0;ui.z.value=0;updateChannelOptions();updateAll(false);status(page==='single'?'単一TIFFから3Dモデルを作成します。':'時点ごとのTIFFを読み込み、時系列を作成します。');
@@ -1604,7 +1936,7 @@ function renderCellCount(model,t,obs){
  const z=AtlasMitosis.counts(model,obs,t,active);$('cell-count').textContent='C'+(active+1)+' · 核領域 '+z.regions+' ／ 定義上の細胞 '+z.definedCells+(z.unresolved?'（未確定あり）':z.provisional?'（自動候補を含む）':'');
 }
 function refreshMitosisButtons(){
- const blocked=busy||batching||playing||!dataset,sel=$('division-select').value;
+ const blocked=busy||batching||playing||!!draft||!dataset,sel=$('division-select').value;
  $('division-select').disabled=blocked||!$('division-select').children.length||$('division-select').children.length===1;
  for(const id of ['division-at','division-set','division-clear'])$(id).disabled=blocked||!sel;
 }

@@ -10,13 +10,13 @@ ids['worker-code'].textContent=fs.readFileSync(folder+'src/core.js','utf8')+'\n'
 const doc={getElementById:id=>{if(!ids[id])throw Error('Missing element '+id);return ids[id]},createElement:t=>el(t),createTextNode:x=>({textContent:x}),createDocumentFragment:()=>el('fragment'),body:el('body')};
 class WorkerMock {
  constructor(){this.terminated=false;}
- postMessage(msg){const w=this;setImmediate(()=>{if(w.terminated)return;try{const Core=require('../src/core.js'),t=msg;let out;if(t.action==='segment')out=Core.segment(t.input,t.W,t.H,t.D,t.spacing,t.cfg);else if(t.action==='split')out={regions:Core.split(t.vox,t.a,t.b,t.W,t.H,t.spacing).map(v=>Core.makeRegion(v,t.W,t.H,t.D,t.spacing))};else if(t.action==='merge'){const v=new Uint32Array(t.voxA.length+t.voxB.length);v.set(t.voxA);v.set(t.voxB,t.voxA.length);out={regions:[Core.makeRegion(v,t.W,t.H,t.D,t.spacing)]}}w.onmessage?.({data:{result:out}})}catch(e){w.onmessage?.({data:{error:e.message}})}})}
+ postMessage(msg){const w=this;setImmediate(()=>{if(w.terminated)return;try{const Core=require('../src/core.js'),t=msg;let out;if(t.action==='segment')out=Core.segment(t.input,t.W,t.H,t.D,t.spacing,t.cfg);else if(t.action==='split')out={regions:Core.split(t.vox,t.a,t.b,t.W,t.H,t.spacing).map(v=>Core.makeRegion(v,t.W,t.H,t.D,t.spacing))};else if(t.action==='mask'){out={regions:[Core.makeRegion(t.vox,t.W,t.H,t.D,t.spacing)]}}else if(t.action==='merge'){const v=new Uint32Array(t.voxA.length+t.voxB.length);v.set(t.voxA);v.set(t.voxB,t.voxA.length);out={regions:[Core.makeRegion(v,t.W,t.H,t.D,t.spacing)]}}w.onmessage?.({data:{result:out}})}catch(e){w.onmessage?.({data:{error:e.message}})}})}
  terminate(){this.terminated=true}
 }
 let queue=[],savedBlob,projectBlob;const mockURL={createObjectURL(blob){if(blob.type==='application/zip')savedBlob=blob;if(blob.type==='application/json')projectBlob=blob;return URL.createObjectURL(blob)},revokeObjectURL:u=>URL.revokeObjectURL(u)};
 const sandbox={console,document:doc,window:{devicePixelRatio:1,addEventListener(){}},devicePixelRatio:1,TextDecoder,TextEncoder,Blob,Response,DecompressionStream,URL:mockURL,performance,Uint8Array,Uint8ClampedArray,Uint16Array,Uint32Array,Int32Array,Int16Array,Float32Array,Float64Array,ArrayBuffer,DataView,Map,Set,Math,Array,Worker:WorkerMock,ResizeObserver:class{observe(){}},requestAnimationFrame:f=>queue.push(f),setTimeout:(f,ms)=>setTimeout(f,Math.min(ms,100)),setInterval,clearInterval,Intl,confirm:()=>true};
 vm.createContext(sandbox);
-for(const f of ['tiff.js','core.js','renderer.js','export.js','track.js','mitosis.js','project.js','app.js'])vm.runInContext(fs.readFileSync(folder+'src/'+f,'utf8').replace('__TIMELINE_CODE__',fs.readFileSync(folder+'src/timeline-app.js','utf8')),sandbox,{filename:f});
+for(const f of ['tiff.js','core.js','renderer.js','export.js','track.js','mitosis.js','project.js','edit.js','suggest.js','lineage.js','app.js'])vm.runInContext(fs.readFileSync(folder+'src/'+f,'utf8').replace('__EDIT_APP__',fs.readFileSync(folder+'src/edit-app.js','utf8')).replace('__SUGGEST_APP__',fs.readFileSync(folder+'src/suggest-app.js','utf8')).replace('__TIMELINE_CODE__',fs.readFileSync(folder+'src/timeline-app.js','utf8')),sandbox,{filename:f});
 function flush(){while(queue.length)queue.shift()()}
 async function wait(p,limit=15000){const start=Date.now();while(!p()){flush();if(Date.now()-start>limit)throw Error('Timeout: '+ids['error'].textContent+' '+ids['edit-status'].textContent);await new Promise(r=>setTimeout(r,25))}flush()}
 function zipEntries(bytes){const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),out=new Map();let p=0;while(v.getUint32(p,true)===0x04034b50){const n=v.getUint16(p+26,true),ex=v.getUint16(p+28,true),size=v.getUint32(p+18,true),name=new TextDecoder().decode(bytes.subarray(p+30,p+30+n)),start=p+30+n+ex;out.set(name,bytes.slice(start,start+size));p=start+size}return out}
@@ -64,6 +64,34 @@ function clickSlice(x,y){trigger('slice','pointerdown',{pointerId:1,clientX:x,cl
  ids['project-load'].files=[{text:async()=>postDeleteText}];trigger('project-load','change');await wait(()=>!ids['project-load'].disabled&&count()===start-1);
  ids['project-load'].files=[{text:async()=>JSON.stringify(preDelete)}];trigger('project-load','change');await wait(()=>!ids['project-load'].disabled&&count()===start);
  console.log('PASS modal-blocked deletion, list deletion, zero-region case, undo, label TIFF / OBJ / CSV exclusion and project restoration');
+ // Repair an automatically segmented nucleus: retain its identity, name and color; erase and paint, then save exact masks.
+ rowClick(rows()[0]);setValue('cell-name','A14.501');trigger('rename');setValue('nucleus-id',88);trigger('track-assign');setValue('region-color','#1234ab');trigger('color-apply');
+ trigger('project-save');const beforeBrush=JSON.parse(await projectBlob.text()),first=beforeBrush.frames[0].channels[0].regions.find(r=>r.track===88);
+ assert(first);const numvox=r=>r.runs.reduce((sum,v,i)=>i%2?sum+v:sum,0),W=144,H=132,wh=W*H,oldMask=await require('../src/project.js').restore(beforeBrush.frames[0].channels[0],W,H,28,[.32,.32,1],require('../src/core.js'));
+ const point=oldMask.regions.get(first.id).metrics.center.map(Math.round);
+ const atPixel=(x,y,z)=>{setValue('zslider',z);clickSlice((x+.5)*sc,oy+(y+.5)*sc)};
+ assert(!ids['brush-start'].disabled);trigger('brush-start');assert(!ids['brush-tools'].hidden&&ids['project-save'].disabled&&ids['tab-timeline'].disabled&&ids.channel.disabled);
+ setValue('brush-r',2);setValue('brush-z',0);trigger('brush-erase');atPixel(...point);assert(!ids['brush-apply'].disabled);
+ trigger('brush-undo');assert(ids['brush-apply'].disabled);atPixel(...point);trigger('brush-apply');await wait(()=>ids['brush-tools'].hidden&&!ids['segment'].disabled);
+ trigger('project-save');const afterErase=JSON.parse(await projectBlob.text()),erased=afterErase.frames[0].channels[0].regions.find(r=>r.track===88);
+ assert(erased.maskEdited&&erased.name==='A14.501'&&erased.color[0]===0x12/255&&numvox(erased)<numvox(first));assert.equal(count(),start);
+ // Add along a boundary voxel, rather than inventing signal or overwriting neighboring labels.
+ let bg=-1;for(let k=0;k<oldMask.labels.length;k++){if(oldMask.labels[k]!==first.id)continue;const x=k%W;if(x+1<W&&oldMask.labels[k+1]===0){bg=k+1;break}}
+ assert(bg>=0);trigger('brush-start');trigger('brush-add');setValue('brush-r',3);atPixel(bg%W,Math.floor((bg%wh)/W),Math.floor(bg/wh));trigger('brush-apply');await wait(()=>ids['brush-tools'].hidden&&!ids['segment'].disabled);
+ trigger('project-save');const expanded=JSON.parse(await projectBlob.text()),afterAdd=expanded.frames[0].channels[0].regions.find(r=>r.track===88);assert(numvox(afterAdd)>numvox(erased));
+ // A new manually drawn nuclear mask includes adjacent Z planes and is independently removable.
+ trigger('brush-new');setValue('brush-r',4);setValue('brush-z',2);atPixel(10,10,4);trigger('brush-apply');await wait(()=>ids['brush-tools'].hidden&&!ids['segment'].disabled);
+ assert.equal(count(),start+1);trigger('project-save');const newProjectText=await projectBlob.text(),editedProject=JSON.parse(newProjectText),newRegion=editedProject.frames[0].channels[0].regions.find(r=>r.maskEdited&&r.id!==first.id);
+ assert(newRegion&&numvox(newRegion)>100);const emask=await require('../src/project.js').restore(editedProject.frames[0].channels[0],W,H,28,[.32,.32,1],require('../src/core.js'));assert(emask.regions.get(newRegion.id).vox.length===numvox(newRegion));assert(new Set([...emask.regions.get(newRegion.id).vox].map(i=>Math.floor(i/wh))).size===5);
+ // All other masks exactly preserved. Cancel does not commit.
+ for(const r of beforeBrush.frames[0].channels[0].regions.filter(x=>x.id!==first.id)){assert.deepEqual(editedProject.frames[0].channels[0].regions.find(x=>x.id===r.id).runs,r.runs)}
+ trigger('brush-start');trigger('brush-erase');atPixel(10,10,4);trigger('brush-cancel');assert.equal(count(),start+1);
+ trigger('undo-region');assert.equal(count(),start); // undo new region as one transaction
+ ids['project-load'].files=[{text:async()=>newProjectText}];trigger('project-load','change');await wait(()=>!ids['project-load'].disabled&&count()===start+1);
+ trigger('export');const editFiles=zipEntries(new Uint8Array(await savedBlob.arrayBuffer())),editMask=await require('../src/tiff.js').read(editFiles.get('C1_labels.tif').buffer);assert(editMask.channels[0][4*wh+10*W+10]===newRegion.id);assert(new TextDecoder().decode(editFiles.get('regions.csv')).includes('mask_manually_edited'));
+ ids['project-load'].files=[{text:async()=>JSON.stringify(preDelete)}];trigger('project-load','change');await wait(()=>!ids['project-load'].disabled&&count()===start);
+ console.log('PASS automatic mask repair by brush, stroke undo, cancellation, new 3D nucleus, metadata and neighboring masks preserved, export/restore');
+ 
  
  ids.flipz.checked=false;trigger('flipz','change');setValue('channel',1,'change');setValue('threshold-num',400);setValue('minvox',100);trigger('segment');await wait(()=>!ids.segment.disabled);
  assert(Number(ids['region-count'].textContent.split(' ')[0])>0);console.log('C2 UI segmentation',ids['region-count'].textContent,'3D',ids['model-count'].textContent);
@@ -80,9 +108,24 @@ function clickSlice(x,y){trigger('slice','pointerdown',{pointerId:1,clientX:x,cl
  setValue('region-color','#1266ee');trigger('color-apply');
  trigger('time-next');await wait(()=>ids.filename.textContent==='Synthetic_T01'&&!ids['segment'].disabled);
  at(25,24,9);assert.equal(String(ids['nucleus-id'].value),'1');assert.equal(ids['region-color'].value,'#1266ee');
+ trigger('suggest-run');assert(ids['suggest-status'].textContent.includes('XYZ距離'));
+ const candidateRows=ids['suggest-results'].children.filter(x=>x.className==='suggest-row');
+ const candidates=candidateRows.flatMap(x=>x.children[1].children);
+ assert(candidates.some(x=>x['data-candidate']==='same:1'));assert.equal(String(ids['nucleus-id'].value),'1'); // no mutation from calculation
+ candidates.find(x=>x['data-candidate']==='same:1').click();flush();assert.equal(String(ids['nucleus-id'].value),'1');
+ setValue('sample-type','fixed','change');assert(ids['track-same'].textContent.includes('仮説'));trigger('suggest-run');assert(ids['suggest-status'].textContent.includes('別試料間'));
+ ids['time-aligned'].checked=false;trigger('time-aligned','change');trigger('suggest-run');assert(ids['suggest-status'].textContent.includes('XYZ距離は不使用'));ids['time-aligned'].checked=true;trigger('time-aligned','change');setValue('sample-type','live','change');
+ console.log('PASS confirmed candidate ranking and explicit assignment; fixed samples and alignment distinction');
+ 
  setValue('track-previous',1);trigger('track-same');assert.equal(String(ids['nucleus-id'].value),'1');
  trigger('time-next');await wait(()=>ids.filename.textContent==='Synthetic_T02');
  at(20,26,9);assert.equal(String(ids['nucleus-id'].value),'4');assert(ids['track-info'].textContent.includes('親 N1'));
+ trigger('suggest-run');assert(ids['suggest-results'].children.filter(x=>x.className==='suggest-row').some(x=>x.children[1].children.some(b=>b['data-candidate']==='daughter:1')));
+ const plot=ids['lineage-graph'].children[0],edges=plot.children.filter(x=>x.className==='lineage-line division');assert.equal(edges.length,2);
+ const target=plot.children.find(x=>x.tag==='button'&&x.title.startsWith('T0 · C1')&&x.textContent.startsWith('N1'));assert(target);target.click();await wait(()=>ids.filename.textContent==='Synthetic_T00'&&String(ids['nucleus-id'].value)==='1');
+ const t2=ids['lineage-graph'].children[0].children.find(x=>x.tag==='button'&&x.title.startsWith('T2 · C1')&&x.textContent.startsWith('N4'));assert(t2);t2.click();await wait(()=>ids.filename.textContent==='Synthetic_T02'&&String(ids['nucleus-id'].value)==='4');
+ console.log('PASS lineage branch rendering and cross-time click navigation');
+ 
  // Timeline deletion must affect only the current frame/channel and undo must restore the lineage annotation.
  const timelineBefore=count(),cellBefore=ids['cell-count'].textContent;
  sandbox.confirm=()=>{throw Error('Browser confirm is blocked')};trigger('delete');
